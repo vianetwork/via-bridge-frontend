@@ -2,7 +2,7 @@ import axios from "axios";
 import { ethers } from "ethers";
 import { API_BASE_URL } from "../config";
 
-export interface VaultMetricsResponse {
+interface VaultMetricsResponse {
   success: boolean;
   data: {
     tvl?: string; // Hex string

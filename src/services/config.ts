@@ -2,7 +2,6 @@ import {BitcoinNetwork} from "@/services/bitcoin/types";
 import {env} from "@/lib/env";
 import { VIA_EVM_CHAIN_PARAMS, ViaNetwork} from "@/services/networks/evm";
 export { VIA_EVM_CHAIN_PARAMS } from "@/services/networks/evm";
-export { BTC_NETWORK_NAMES } from "@/services/networks/bitcoin";
 
 
 // Define the API base URL
@@ -15,24 +14,6 @@ export enum Layer {
   L1,
   L2,
 }
-
-/**
- * Maps Bitcoin L1 network environment to the corresponding VIA network
- * Allowing the bridge to know which VIA EVM chain to use
- * based on the selected Bitcoin network environment. (NEXT_PUBLIC_NETWORK)
- *
- * @example
- * ```typescript
- * // Get VIA network for current BTC environment
- * const viaNetwork = BTC_ENV_TO_VIA_NETWORK[BRIDGE_CONFIG.defaultNetwork];
- * const evmParams = VIA_EVM_CHAIN_PARAMS[viaNetwork];
- * ```
- */
-export const BTC_ENV_TO_VIA_NETWORK = {
-  [BitcoinNetwork.MAINNET]: ViaNetwork.MAINNET,
-  [BitcoinNetwork.TESTNET]: ViaNetwork.TESTNET,
-  [BitcoinNetwork.REGTEST]: ViaNetwork.REGTEST,
-};
 
 // Backward compatibility. EVM params index by BTC env
 export const VIA_NETWORK_CONFIG: Record<BitcoinNetwork, (typeof VIA_EVM_CHAIN_PARAMS)[ViaNetwork]> = {
@@ -66,22 +47,6 @@ export const VIA_NETWORK_CONFIG: Record<BitcoinNetwork, (typeof VIA_EVM_CHAIN_PA
  */
 export const getNetworkConfig = () => {
   return VIA_NETWORK_CONFIG[env().NEXT_PUBLIC_NETWORK];
-};
-
-/**
- * Get VIA EVM network param for a given BTC environment
- * Use when we need params for an environment other than the current NEXT_PUBLIC_NETWORK
- *
- * @param btcEnv - The Bitcoin network environment (MAINNET, TESTNET, or REGTEST)
- * @returns AddEthereumChainParameters object for wallet_addEthereumChain
- * @example
- * ```typescript
- * const params = getViaEVMParamsForBTCEnv(BitcoinNetwork.TESTNET);
- * await provider.request({ method: 'wallet_addEthereumChain', params: [params] });
- * ```
- */
-export const getViaEVMParamsForBTCEnv = (btcEnv: BitcoinNetwork) => {
-  return VIA_NETWORK_CONFIG[btcEnv];
 };
 
 export const API_CONFIG = {

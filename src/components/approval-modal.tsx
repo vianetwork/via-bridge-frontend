@@ -7,7 +7,7 @@ import { TransactionSummaryCard } from "@/components/bridge/transaction-summary-
 import type { TransactionFeeKind } from "@/components/bridge/transaction-summary-card";
 import Image from "next/image";
 
-export type ApprovalTransactionData = {
+type ApprovalTransactionData = {
   fromAmount: string;
   toAmount?: string;
   fromToken: TokenInfo;

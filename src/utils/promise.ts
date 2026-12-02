@@ -3,7 +3,7 @@
  * 
  * @constant {string}
  */
-export const ABORT_ERROR_NAME = "AbortError";
+const ABORT_ERROR_NAME = "AbortError";
 
 /**
  * Creates a standardized AbortError with a custom message.
@@ -17,7 +17,7 @@ export const ABORT_ERROR_NAME = "AbortError";
  * // Create an abort error with a custom message
  * const error = createAbortError("User cancelled the transaction");
  */
-export function createAbortError(message = "Operation aborted"): Error {
+function createAbortError(message = "Operation aborted"): Error {
   const err = new Error(message);
   err.name = ABORT_ERROR_NAME;
   return err as Error;

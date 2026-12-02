@@ -1,4 +1,4 @@
-export class EIP6963ProviderStore {
+class EIP6963ProviderStore {
   private providers: EIP6963ProviderDetail[] = [];
   private listeners: Array<() => void> = [];
   private initialized = false;

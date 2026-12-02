@@ -2,28 +2,7 @@ import {EthereumMainnet, EthereumSepolia} from "@/lib/wagmi/chains";
 import { BRIDGE_CONFIG } from "@/services/config";
 import { BitcoinNetwork } from "@/services/bitcoin/types";
 
-export enum EthereumNetwork {
-  SEPOLIA = "sepolia",
-}
-
-export const ETHEREUM_NETWORK_CONFIG = {
-  [EthereumNetwork.SEPOLIA]: {
-    chainId: "0xAA36A7", // 11155111
-    chainName: 'Sepolia',
-    nativeCurrency: {
-      name: 'Sepolia ETH',
-      symbol: 'SEP',
-      decimals: 18
-    },
-    rpcUrls: [process.env.NEXT_PUBLIC_SEPOLIA_RPC_URL || 'https://eth-sepolia.g.alchemy.com/v2/1uiSbDzdztbtMS63fthe6Hh_oYKUImtK'],
-    blockExplorerUrls: ['https://sepolia.etherscan.io']
-  }
-};
-
 // Multicall contract addresses
-export const MULTICALL_ADDRESSES = {
-  [EthereumNetwork.SEPOLIA]: "0xD7F33bCdb21b359c8ee6F0251d30E94832baAd07"
-};
 
 // Aave V3 "Pool" Contract Addresses (keyed by chainId)
 export const AAVE_POOL_ADDRESSES: Record<number, string> = {
@@ -32,7 +11,7 @@ export const AAVE_POOL_ADDRESSES: Record<number, string> = {
 };
 
 /** Vault addresses for a supported asset on each network */
-export interface AssetVaultAddresses {
+interface AssetVaultAddresses {
   /** Vault addresses on Ethereum L1 (Sepolia for testnet) */
   ethereum: {
     /** Standard vault without yield generation */
@@ -50,7 +29,7 @@ export interface AssetVaultAddresses {
 }
 
 /** Network-specific token addresses */
-export interface AssetAddresses {
+interface AssetAddresses {
   /** Token address on Sepolia testnet */
   sepolia: string;
   /** Token address on Ethereum mainnet */

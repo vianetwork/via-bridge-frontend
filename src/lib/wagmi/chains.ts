@@ -56,7 +56,7 @@ const CHAIN_MAP = new Map<number, Chain>([
   [EthereumMainnet.id, EthereumMainnet],
 ]);
 
-export function getViemChainById(chainId: number): Chain | undefined {
+function getViemChainById(chainId: number): Chain | undefined {
   return CHAIN_MAP.get(chainId);
 }
 
@@ -64,7 +64,7 @@ export function getViemChainById(chainId: number): Chain | undefined {
  * Converts a viem Chain definition into EIP-3085 addEthereumChain parameters.
  * These params can be passed to wagmi's switchChain({ addEthereumChainParameter }).
  */
-export function chainToAddEthereumChainParameters(
+function chainToAddEthereumChainParameters(
   chain: Chain
 ): AddEthereumChainParameter {
   return {
