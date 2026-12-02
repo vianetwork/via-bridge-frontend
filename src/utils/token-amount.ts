@@ -1,4 +1,4 @@
-import { formatUnits, parseUnits } from "ethers";
+import { parseUnits } from "ethers";
 
 export interface ParsedTokenAmount {
   raw: string;
@@ -43,16 +43,4 @@ export function parseTokenAmount(value: string, decimals: number): ParsedTokenAm
   } catch {
     return { raw, normalized: "", error: "Invalid amount" };
   }
-}
-
-/**
- * Formats a numeric token amount to a display string with proper decimal handling.
- * @param value - The numeric amount (e.g., 1.5)
- * @param decimals - The token's decimal places
- * @returns Formatted string representation
- */
-export function formatTokenAmount(value: number, decimals: number): string {
-  const safeValue = Number.isFinite(value) ? value : 0;
-  const baseUnits = parseUnits(safeValue.toFixed(decimals), decimals);
-  return formatUnits(baseUnits, decimals);
 }

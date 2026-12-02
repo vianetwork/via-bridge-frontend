@@ -28,7 +28,7 @@ export function maskAddresses(addresses: string[], visibleStart = 6, visibleEnd 
  * Supports bc1 (mainnet), tb1 (testnet), and bcr (regtest).
  * NOTE: This mirrors the current zod refine used in forms. Replace with a full bech32 decoded if needed later.
  */
-export function verifyBitcoinAddress(address: string): boolean {
+function verifyBitcoinAddress(address: string): boolean {
   if (!address) return false;
   if (address.startsWith("bc1") || address.startsWith("tb1") || address.startsWith("bcr")) {
     const len = address.length;
@@ -46,7 +46,7 @@ export function verifyBitcoinAddress(address: string): boolean {
  * @params address - The address to validate
  * @returns true if valid, false otherwise
  */
-export function verifyEvmAddress(address: string): boolean {
+function verifyEvmAddress(address: string): boolean {
   if (!address) return false;
 
   try {
