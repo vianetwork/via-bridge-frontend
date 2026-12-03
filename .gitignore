@@ -39,3 +39,11 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Wrangler local state
+.wrangler/
+
+# Agent skills: fetched at latest by scripts/install-skills.mjs on npm install
+/.agents/skills/
+/.claude/skills/
+/skills-lock.json

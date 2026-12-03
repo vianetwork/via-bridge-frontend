@@ -19,7 +19,7 @@ This application allows users to:
 
 ### Prerequisites
 
-- Node.js 24 LTS (Next.js 16 requires 20.9 or newer)
+- Node.js 26 LTS (pinned in `.nvmrc` and `engines`)
 - npm, yarn, pnpm, or bun
 - MetaMask browser extension (for VIA network interactions)
 - Xverse wallet (for Bitcoin interactions)
@@ -88,8 +88,8 @@ This project uses [`next/font`](https://nextjs.org/docs/app/building-your-applic
 ### Production Build
 
 ```bash
-npm run build
-npm start
+npm run build     # static export to out/
+npm run preview   # serve out/ locally with wrangler dev
 ```
 
 ## Architecture
@@ -110,11 +110,8 @@ npm start
 
 ## Deployment
 
-See [DEPLOYMENT.md](./DEPLOYMENT.md) for detailed deployment instructions including:
-- Environment configuration
-- Docker setup
-- Platform-specific guides (Vercel, Netlify, etc.)
-- Security considerations
+The site is a static export hosted on Cloudflare Workers Static Assets.
+See [DEPLOYMENT.md](./DEPLOYMENT.md) for build variables, preview, deploy, the CSP and rollback.
 
 ## Troubleshooting
 
@@ -128,10 +125,7 @@ See [DEPLOYMENT.md](./DEPLOYMENT.md) for detailed deployment instructions includ
 
 ### Debug Mode
 
-Development builds include detailed logging. For production debugging:
-```bash
-NODE_ENV=development npm start
-```
+Development builds (`npm run dev`) include detailed logging. Production builds strip `console.log`.
 
 ## Learn More
 

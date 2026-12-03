@@ -8,39 +8,10 @@ const nextConfig: NextConfig = {
       exclude: ['error', 'warn']
     } : false,
   },
-  
-  // Environment variables that should be available to the client
-  env: {
-    NEXT_PUBLIC_NETWORK: process.env.NEXT_PUBLIC_NETWORK || 'testnet4',
-  },
-  
-  // Output configuration for different deployment targets
-  output: process.env.BUILD_STANDALONE === 'true' ? 'standalone' : undefined,
-  
-  // Security headers for production
-  async headers() {
-    if (process.env.NODE_ENV !== 'production') return [];
-    
-    return [
-      {
-        source: '/(.*)',
-        headers: [
-          {
-            key: 'X-Frame-Options',
-            value: 'DENY',
-          },
-          {
-            key: 'X-Content-Type-Options',
-            value: 'nosniff',
-          },
-          {
-            key: 'Referrer-Policy',
-            value: 'origin-when-cross-origin',
-          },
-        ],
-      },
-    ];
-  },
+
+  // Cloudflare Workers Static Assets serves out/. Security headers live in out/_headers.
+  output: "export",
+  images: { unoptimized: true },
 };
 
 export default nextConfig;

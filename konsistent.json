@@ -1,0 +1,22 @@
+{
+  "$schema": "./node_modules/konsistent/konsistent.schema.json",
+  "version": "v1",
+  "conventions": [
+    {
+      "name": "hook-exports-its-name",
+      "description": "A hook file exports the hook named after it: use-altcha.ts exports useAltcha (13 of 13 hooks).",
+      "paths": ["src/hooks/{name}.ts", "src/hooks/{name}.tsx"],
+      "must": {
+        "exportFunctions": ["${name.toCamelCase()}"]
+      }
+    },
+    {
+      "name": "ui-component-exports-its-name",
+      "description": "A ui component file exports a named component after it: button.tsx exports Button (13 of 14).",
+      "paths": "src/components/ui/{name}.tsx",
+      "must": {
+        "exportValues": ["${name.toPascalCase()}"]
+      }
+    }
+  ]
+}

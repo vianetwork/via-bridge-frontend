@@ -22,8 +22,10 @@ export async function requestFaucetFunds(
   altchaToken: string,
 ): Promise<FaucetResponse> {
   try {
+    // JSON body keeps single-use proof out of URLs and request logs.
     const response = await axios.post<FaucetResponse>(
-      `${API_BASE_URL}/faucet/request-tokens?address=${address}&altchaToken=${altchaToken}`,
+      `${API_BASE_URL}/faucet/request-tokens`,
+      { address, altchaToken },
     );
 
     return response.data;
