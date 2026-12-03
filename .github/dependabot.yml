@@ -1,0 +1,10 @@
+# Adapted from zizmor repository Dependabot config. Differs: no grouping for three pins:
+# https://github.com/zizmorcore/zizmor/blob/a6491b7b3705ffa879e15440ed04d14dbcbee3e7/.github/dependabot.yml#L25-L34
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
