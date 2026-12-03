@@ -75,7 +75,8 @@ const AltchaWidget = forwardRef<AltchaWidgetRef, AltchaWidgetProps>(({
           onVerify?.(detail.payload);
         } else {
           setValue(null);
-          onError?.();
+          // unverified and verifying are normal solve steps, not failures.
+          if (detail.state === "error" || detail.state === "expired") onError?.();
         }
 
         onStateChange?.(ev);

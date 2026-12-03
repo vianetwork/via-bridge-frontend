@@ -33,13 +33,13 @@ export const TOKENS: Record<string, TokenInfo> = {
     symbol: 'BTC',
     name: 'Bitcoin',
     decimals: 8,
-    icon: '/bitcoin-logo.svg',
+    icon: '/logos/tokens/bitcoin.svg',
   },
   USDC: {
     symbol: 'USDC',
     name: 'USD Coin',
     decimals: 6,
-    icon: '/usdc-logo.png',
+    icon: '/logos/tokens/usdc.png',
     contractAddress: '0x...', // Contract addresses are network-specific and stored in routes or ethereum/config.ts but it should be here
   },
   // TODO uncomment when USDT is available on Via
@@ -47,6 +47,6 @@ export const TOKENS: Record<string, TokenInfo> = {
   //   symbol: 'USDT',
   //   name: 'Tether USD',
   //   decimals: 6,
-  //   icon: '/usdt-logo.png',
+  //   icon: '/logos/tokens/usdt.png',
   // }
 };

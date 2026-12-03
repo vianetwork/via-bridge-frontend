@@ -47,3 +47,6 @@ next-env.d.ts
 /.agents/skills/
 /.claude/skills/
 /skills-lock.json
+
+# Local plans, tickets and research (never committed)
+.scratch/

@@ -47,7 +47,7 @@ async function getFeeRate(
 
       console.log("Fee rate:", feeRate);
 
-      if (typeof feeRate === 'number' && feeRate <= BRIDGE_CONFIG.maxPriorityFeeRate) {
+      if (typeof feeRate === 'number' && feeRate > 0 && feeRate <= BRIDGE_CONFIG.maxPriorityFeeRate) {
         return feeRate;
       }
       console.warn(`Fallback endpoint fee rate ${feeRate} exceeds maximum ${BRIDGE_CONFIG.maxPriorityFeeRate} sats/vB`);
@@ -101,7 +101,8 @@ export async function buildTransaction(
   ];
 
   // Get current fee rate
-  const feeRate = Math.round(await getFeeRate(details.network));
+  // Round up to at least 1 sat/vB: nodes reject transactions below their minimum relay fee.
+  const feeRate = Math.max(1, Math.ceil(await getFeeRate(details.network)));
   console.log(`Fee rate used: ${feeRate} (sats/vB)`);
 
   // Select UTXOs and create transaction

@@ -1,8 +1,34 @@
 
+import { Fragment } from "react";
 import { ExternalLink, Clock, CheckCircle, XCircle, RefreshCw, HelpCircle } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { Transaction } from "@/store/wallet-store"; // Import Transaction type
+
+const PENDING = { status: "Pending", description: "Transaction in mempool", Icon: Clock, iconClass: "text-gray-400", labelClass: "text-gray-400" };
+const PROCESSED = { status: "Processed", description: "Transaction completed successfully", Icon: CheckCircle, iconClass: "text-green-500", labelClass: "text-green-400" };
+
+const STATUS_LEGEND = [
+  {
+    title: "Deposit",
+    rows: [
+      PENDING,
+      { status: "InProgress", description: "Transaction in progress", Icon: Clock, iconClass: "text-yellow-500", labelClass: "text-yellow-400" },
+      PROCESSED,
+    ],
+  },
+  {
+    title: "Withdraw",
+    rows: [
+      PENDING,
+      { status: "ExecutedOnL2", description: "Transaction executed on L2", Icon: Clock, iconClass: "text-blue-500", labelClass: "text-blue-400" },
+      { status: "CommittedToL1", description: "Committed to L1 blockchain", Icon: Clock, iconClass: "text-yellow-500", labelClass: "text-yellow-400" },
+      { status: "ProvedOnL1", description: "Proof verified on L1", Icon: Clock, iconClass: "text-orange-500", labelClass: "text-orange-400" },
+      { status: "ExecutedOnL1", description: "Executed on L1 blockchain", Icon: Clock, iconClass: "text-purple-500", labelClass: "text-purple-400" },
+      PROCESSED,
+    ],
+  },
+];
 
 interface TransactionHistoryProps {
   isLoading?: boolean;
@@ -39,45 +65,17 @@ export function TransactionHistory({ isLoading = false, onRefresh, transactions,
             <HelpCircle className="h-5 w-5 text-gray-400 hover:text-gray-600 cursor-help" />
             <div className="absolute bottom-full left-1/2 -translate-x-1/2 transform sm:left-auto sm:right-0 sm:translate-x-0 mb-2 px-3 py-2 text-xs text-white bg-gray-900 rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 whitespace-nowrap z-50 max-w-xs shadow-lg border border-gray-700 pointer-events-none">
               <div className="text-left space-y-1">
-                <div><span className="text-gray-300 font-bold">Deposit</span></div>
-                <div className="flex items-center space-x-2">
-                  <Clock className="h-4 w-4 text-gray-400" />
-                  <span className="text-gray-400">Pending:</span> Transaction in mempool
-                </div>
-                <div className="flex items-center space-x-2">
-                  <Clock className="h-4 w-4 text-yellow-500" />
-                  <span className="text-yellow-400">InProgress:</span> Transaction in progress
-                </div>
-                <div className="flex items-center space-x-2">
-                  <CheckCircle className="h-4 w-4 text-green-500" />
-                  <span className="text-green-400">Processed:</span> Transaction completed successfully
-                </div>
-
-                <div><span className="text-gray-300 font-bold">Withdraw</span></div>
-                <div className="flex items-center space-x-2">
-                  <Clock className="h-4 w-4 text-gray-400" />
-                  <span className="text-gray-400">Pending:</span> Transaction in mempool
-                </div>
-                <div className="flex items-center space-x-2">
-                  <Clock className="h-4 w-4 text-blue-500" />
-                  <span className="text-blue-400">ExecutedOnL2:</span> Transaction executed on L2
-                </div>
-                <div className="flex items-center space-x-2">
-                  <Clock className="h-4 w-4 text-yellow-500" />
-                  <span className="text-yellow-400">CommittedToL1:</span> Committed to L1 blockchain
-                </div>
-                <div className="flex items-center space-x-2">
-                  <Clock className="h-4 w-4 text-orange-500" />
-                  <span className="text-orange-400">ProvedOnL1:</span> Proof verified on L1
-                </div>
-                <div className="flex items-center space-x-2">
-                  <Clock className="h-4 w-4 text-purple-500" />
-                  <span className="text-purple-400">ExecutedOnL1:</span> Executed on L1 blockchain
-                </div>
-                <div className="flex items-center space-x-2">
-                  <CheckCircle className="h-4 w-4 text-green-500" />
-                  <span className="text-green-400">Processed:</span> Transaction completed successfully
-                </div>
+                {STATUS_LEGEND.map(({ title, rows }) => (
+                  <Fragment key={title}>
+                    <div><span className="text-gray-300 font-bold">{title}</span></div>
+                    {rows.map(({ status, description, Icon, iconClass, labelClass }) => (
+                      <div key={status} className="flex items-center space-x-2">
+                        <Icon className={`h-4 w-4 ${iconClass}`} />
+                        <span className={labelClass}>{status}:</span> {description}
+                      </div>
+                    ))}
+                  </Fragment>
+                ))}
               </div>
             </div>
           </div>

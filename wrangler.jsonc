@@ -1,10 +1,10 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "via-bridge-frontend",
-  // Buildonvia account. The deploying login also sees personal accounts, so the target is pinned.
+  // Pinned: one login can reach several Cloudflare accounts.
   "account_id": "e5fdc01a84665c334497157e5413a485",
   "compatibility_date": "2026-12-02",
-  // Static assets only, no Worker script: requests never count against Worker request or CPU limits.
+  // Assets only, no Worker script: requests never count against Worker limits.
   "assets": {
     "directory": "./out",
     "not_found_handling": "404-page",

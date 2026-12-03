@@ -6,8 +6,7 @@ import { useWalletStore } from "@/store/wallet-store";
 import { Layer } from "@/services/config";
 import { maskAddress } from "@/utils";
 import { useMemo, useState, useEffect } from "react";
-import dynamic from "next/dynamic";
-const WalletsSelectorContainer = dynamic(() => import('./wallets/selector-container'), { ssr: false });
+import { EvmWalletSelectorOverlay } from "@/components/wallets/evm-wallet-selector-overlay";
 
 
 type Mode = "via" | "bitcoin" | "ethereum";
@@ -297,28 +296,24 @@ export default function AddressFieldWithWallet({
 
           {/* Manual input field */}
           <div className="relative">
-            <input placeholder={computedPlaceholder} value={value} onChange={(e) => {
-              // The first keystroke disables the autofill behavior for this session
-              if (!userHasTyped && e.target.value.trim().length > 0) setUserHasTyped(true);
-              onChange(e.target.value);
-            }}
-              className="peer font-mono border-2 border-dashed border-slate-300 bg-slate-50/50 focus:border-blue-500 focus:bg-white placeholder-shown:pr-28 pr-3"
-              aria-label={label ?? (isEvm ? "Recipient VIA Address" : "Recipient Bitcoin Address")}
+            <input
+              type="text"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              placeholder={computedPlaceholder}
+              value={value}
+              onChange={(e) => {
+                // First keystroke disables autofill for this session
+                if (!userHasTyped && e.target.value.trim().length > 0) setUserHasTyped(true);
+                onChange(e.target.value);
+              }}
+              className="peer w-full font-mono border-2 border-dashed border-slate-400 bg-slate-50 focus:border-blue-500 focus:bg-white rounded-lg px-4 placeholder-shown:pr-28 py-4 text-base focus:outline-hidden focus:ring-2 focus:ring-blue-200 shadow-inner placeholder:text-slate-400 transition-all"
+              aria-label={computedLabel}
             />
             <div className="pointer-events-none absolute inset-y-0 right-3 flex items-center transition-opacity duration-150 opacity-0 peer-placeholder-shown:opacity-100">
               <span className="text-[10px] text-slate-400">Enter {isEvm ? "Via" : isEth ? "Ethereum" : "Bitcoin"} address manually</span>
             </div>
-            <input
-              type="text"
-              placeholder={computedPlaceholder}
-              value={value}
-              onChange={(e) => { 
-                if (!userHasTyped && e.target.value.trim().length > 0) setUserHasTyped(true); 
-                onChange(e.target.value); 
-              }}
-              className="w-full font-mono border-2 border-dashed border-slate-400 bg-slate-50 focus:border-blue-500 focus:bg-white rounded-lg px-4 py-4 text-base focus:outline-hidden focus:ring-2 focus:ring-blue-200 shadow-inner placeholder:text-slate-400 transition-all"
-              aria-label={computedLabel}
-            />
           </div>
 
           {/* Security Warning - shown when using manual entry */}
@@ -379,11 +374,7 @@ export default function AddressFieldWithWallet({
 
       {/* EVM Wallet Selector Dialog */}
       {isEvm && showEVMSelector && (
-        <div style={{ position: "fixed", inset: 0, zIndex: 9999, pointerEvents: "none" }}>
-          <div style={{ pointerEvents: "auto" }}>
-            <WalletsSelectorContainer initialOpen={true} onClose={() => setShowEvmSelector(false)} showTrigger={false}/>
-          </div>
-        </div>
+        <EvmWalletSelectorOverlay onClose={() => setShowEvmSelector(false)} />
       )}
     </div>
   );

@@ -9,6 +9,7 @@ const AGENTS = ["claude-code", "codex", "pi", "antigravity-cli", "universal"];
 const SKILLS = {
   "GoogleChrome/modern-web-guidance": ["modern-web-guidance"],
   "vercel-labs/konsistent": ["konsistent-config", "konsistent-fix-violations"],
+  "kucherenko/jscpd": ["jscpd", "dry-refactoring"],
 };
 
 for (const [source, skills] of Object.entries(SKILLS)) {

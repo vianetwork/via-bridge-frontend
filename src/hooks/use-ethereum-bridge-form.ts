@@ -8,7 +8,7 @@ import { getWalletClient } from "@wagmi/core";
 
 import { wagmiConfig } from "@/lib/wagmi/config";
 import { getAddChainParams } from "@/lib/wagmi/chains";
-import { clientToSigner } from "@/hooks/use-ethers-signer";
+import { clientToSigner } from "@/lib/wagmi/client-to-signer";
 import { SUPPORTED_ASSETS } from "@/services/ethereum/config";
 import { useWalletState } from "@/hooks/use-wallet-state";
 import { useWalletStore } from "@/store/wallet-store";
@@ -226,7 +226,8 @@ export function useEthereumBridgeForm(): UseEthereumBridgeFormResult {
     return clientToSigner(walletClient);
   }, [isAmountValid, amountError, ensureOnSourceNetwork, targetChainId]);
 
-  const submitDeposit = useCallback(async () => {
+  // Deposit and withdraw share one submit lifecycle: abort handle, approval dialog, history entry, success view.
+  const submit = useCallback(async (type: BridgeMode) => {
     const controller = new AbortController();
     abortControllerRef.current = controller;
     setIsSubmitting(true);
@@ -237,42 +238,40 @@ export function useEthereumBridgeForm(): UseEthereumBridgeFormResult {
 
       setApprovalOpen(true);
 
-      const result = await executeEthereumDeposit({
-        asset: selectedAsset,
-        amount,
-        recipientViaAddress: recipientAddress,
-        isYield: isYieldEnabled,
-        signer,
-        signal: controller.signal,
-      });
+      const params = { asset: selectedAsset, amount, isYield: isYieldEnabled, signer, signal: controller.signal };
+      const result = type === "deposit"
+        ? await executeEthereumDeposit({ ...params, recipientViaAddress: recipientAddress })
+        : await executeEthereumWithdraw({ ...params, recipientEthereumAddress: recipientAddress });
 
       const explorerUrl = result.l1ExplorerUrl
         ?? (route.fromNetwork.blockExplorerUrl
           ? `${route.fromNetwork.blockExplorerUrl.replace(/\/+$/, "")}/tx/${result.txHash}`
           : "#");
+      const sourceExplorerUrl = explorerUrl === "#" ? undefined : explorerUrl;
 
       addLocalTransaction({
-        type: "deposit",
+        type,
         amount,
         status: "Pending",
         txHash: result.txHash,
-        l1ExplorerUrl: explorerUrl === "#" ? undefined : explorerUrl,
+        // Source chain is L1 for deposits, L2 for withdrawals.
+        ...(type === "deposit" ? { l1ExplorerUrl: sourceExplorerUrl } : { l2ExplorerUrl: sourceExplorerUrl }),
         symbol: selectedAsset.symbol,
       });
 
       setSuccessResult({
         txHash: result.txHash,
         explorerUrl,
-        type: "deposit",
+        type,
         amount,
         tokenSymbol: selectedAsset.symbol,
         sourceNetworkName: route.fromNetwork.displayName,
         destinationNetworkName: route.toNetwork.displayName,
       });
 
-      toast.success("Deposit submitted", { description: `Transaction: ${result.txHash}` });
+      toast.success(type === "deposit" ? "Deposit submitted" : "Withdrawal submitted!", { description: `Transaction: ${result.txHash}` });
     } catch (error: unknown) {
-      const shouldRethrow = handleEthereumBridgeSubmitError(error, "deposit", setSubmitError);
+      const shouldRethrow = handleEthereumBridgeSubmitError(error, type, setSubmitError);
       if (!shouldRethrow) return;
       throw error;
     } finally {
@@ -284,63 +283,8 @@ export function useEthereumBridgeForm(): UseEthereumBridgeFormResult {
     }
   }, [prepareSubmissionSigner, selectedAsset, amount, recipientAddress, isYieldEnabled, route, addLocalTransaction]);
 
-  const submitWithdraw = useCallback(async () => {
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-    setIsSubmitting(true);
-    setSubmitError(null);
-    try {
-      const signer = await prepareSubmissionSigner();
-      if (!signer) return;
-
-      setApprovalOpen(true);
-
-      const result = await executeEthereumWithdraw({
-        asset: selectedAsset,
-        amount,
-        recipientEthereumAddress: recipientAddress,
-        isYield: isYieldEnabled,
-        signer,
-        signal: controller.signal,
-      });
-
-      const explorerUrl = result.l1ExplorerUrl
-        ?? (route.fromNetwork.blockExplorerUrl
-          ? `${route.fromNetwork.blockExplorerUrl.replace(/\/+$/, "")}/tx/${result.txHash}`
-          : "#");
-
-      addLocalTransaction({
-        type: "withdraw",
-        amount,
-        status: "Pending",
-        txHash: result.txHash,
-        l2ExplorerUrl: explorerUrl === "#" ? undefined : explorerUrl,
-        symbol: selectedAsset.symbol,
-      });
-
-      setSuccessResult({
-        txHash: result.txHash,
-        explorerUrl,
-        type: "withdraw",
-        amount,
-        tokenSymbol: selectedAsset.symbol,
-        sourceNetworkName: route.fromNetwork.displayName,
-        destinationNetworkName: route.toNetwork.displayName,
-      });
-
-      toast.success("Withdrawal submitted!", { description: `Transaction: ${result.txHash}` });
-    } catch (error: unknown) {
-      const shouldRethrow = handleEthereumBridgeSubmitError(error, "withdraw", setSubmitError);
-      if (!shouldRethrow) return;
-      throw error;
-    } finally {
-      setIsSubmitting(false);
-      setApprovalOpen(false);
-      if (abortControllerRef.current === controller) {
-        abortControllerRef.current = null;
-      }
-    }
-  }, [prepareSubmissionSigner, selectedAsset, amount, recipientAddress, isYieldEnabled, route, addLocalTransaction]);
+  const submitDeposit = useCallback(() => submit("deposit"), [submit]);
+  const submitWithdraw = useCallback(() => submit("withdraw"), [submit]);
 
   const cancelSubmit = useCallback(() => {
     abortControllerRef.current?.abort();

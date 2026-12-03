@@ -28,7 +28,6 @@ export interface TransactionResult {
 interface SubmitParams {
   route: BridgeRoute;
   amount: string;
-  amountNumber: number;
   recipientAddress: string;
   bitcoinAddress: string | null;
   bitcoinPublicKey: string | null;
@@ -65,7 +64,7 @@ interface UseBridgeSubmitResult {
  * const { isSubmitting, successResult, submit, reset, cancel } = useBridgeSubmit();
  * 
  * // Submit a transaction
- * await submit({ route, amount, amountNumber, recipientAddress, bitcoinAddress, bitcoinPublicKey });
+ * await submit({ route, amount, recipientAddress, bitcoinAddress, bitcoinPublicKey });
  * 
  * // Check for success
  * if (successResult) {
@@ -84,7 +83,7 @@ export function useBridgeSubmit(): UseBridgeSubmitResult {
   const { addLocalTransaction } = useWalletStore();
 
   const submit = useCallback(async (params: SubmitParams) => {
-    const { route, amount, amountNumber, recipientAddress, bitcoinAddress, bitcoinPublicKey } = params;
+    const { route, amount, recipientAddress, bitcoinAddress, bitcoinPublicKey } = params;
 
     // Create abort controller for cancellation
     const controller = new AbortController();
@@ -105,7 +104,7 @@ export function useBridgeSubmit(): UseBridgeSubmitResult {
           bitcoinAddress,
           bitcoinPublicKey,
           recipientViaAddress: recipientAddress.slice(2), // remove 0x prefix
-          amountInBtc: amountNumber,
+          amountInBtc: amount,
           signal: controller.signal,
         });
 

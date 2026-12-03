@@ -1,13 +1,10 @@
-import {EthereumMainnet, EthereumSepolia} from "@/lib/wagmi/chains";
-import { BRIDGE_CONFIG } from "@/services/config";
-import { BitcoinNetwork } from "@/services/bitcoin/types";
+import { EthereumSepolia } from "@/lib/wagmi/chains";
 
 // Multicall contract addresses
 
 // Aave V3 "Pool" Contract Addresses (keyed by chainId)
 export const AAVE_POOL_ADDRESSES: Record<number, string> = {
   [EthereumSepolia.id]: "0x6Ae43d3271ff6888e7Fc43Fd7321a503ff738951",
-  [EthereumMainnet.id]: "",
 };
 
 /** Vault addresses for a supported asset on each network */
@@ -56,7 +53,7 @@ export const SUPPORTED_ASSETS: SupportedAsset[] = [
     symbol: "USDC",
     name: "USD Coin",
     l2ValueSymbol: "vUSDC", // L2 yield token symbol
-    icon: "/usdc-logo.png",
+    icon: "/logos/tokens/usdc.png",
     decimals: 6,
     minAmount: "0.000001", // Minimum amount to deposit/withdraw (0.000001 USDC)
     active: true,
@@ -81,7 +78,7 @@ export const SUPPORTED_ASSETS: SupportedAsset[] = [
     symbol: "USDT",
     name: "Tether USD",
     l2ValueSymbol: "vUSDT", // L2 yield token symbol
-    icon: "/usdt-logo.png",
+    icon: "/logos/tokens/usdt.png",
     decimals: 6,
     minAmount: "0.000001", // Minimum amount to deposit/withdraw (0.000001 USDT)
     active: false,
@@ -104,11 +101,7 @@ export const SUPPORTED_ASSETS: SupportedAsset[] = [
   }
 ];
 
-/**
- * Get the token address for an asset based on the current environment.
- * Uses BRIDGE_CONFIG.defaultNetwork to determine mainnet vs testnet.
- */
+/** Token address of an asset on Ethereum. Only Sepolia is supported until Via mainnet exists. */
 export function getAssetAddress(asset: SupportedAsset): string {
-  const isMainnet = BRIDGE_CONFIG.defaultNetwork === BitcoinNetwork.MAINNET;
-  return isMainnet ? asset.addresses.mainnet : asset.addresses.sepolia;
+  return asset.addresses.sepolia;
 }

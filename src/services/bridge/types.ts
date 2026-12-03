@@ -19,21 +19,21 @@
  *   id: 'bitcoin-mainnet',
  *   displayName: 'Bitcoin',
  *   type: 'bitcoin',
- *   icon: '/icons/bitcoin.svg',
+ *   icon: '/logos/tokens/bitcoin.svg',
  * };
  * 
  * // EVM network (Via)
  * const via: NetworkInfo = {
- *   id: 'via-mainnet',
+ *   id: 'via-testnet',
  *   displayName: 'Via Network',
  *   chainId: 5223,
  *   type: 'evm',
- *   icon: '/icons/via.svg',
+ *   icon: '/logos/via/via-logo-white.svg',
  * };
  * ```
  */
 export type NetworkInfo = {
-  /** Unique identifier (e.g., 'bitcoin-mainnet', 'ethereum-mainnet', 'via-mainnet') */
+  /** Unique identifier (e.g., 'bitcoin-testnet4', 'ethereum-sepolia', 'via-testnet') */
   id: string;
 
   /** Display name shown to users (e.g., 'Bitcoin', 'Ethereum', 'Via Network') */
@@ -42,7 +42,7 @@ export type NetworkInfo = {
   /** Chain ID for EVM networks (e.g., 1 for Ethereum, 5223 for Via Mainnet, undefined for Bitcoin) */
   chainId?: number;
 
-  /** Icon path or identifier (e.g., '/icons/bitcoin.svg', 'bitcoin') */
+  /** Icon path or identifier (e.g., '/logos/tokens/bitcoin.svg', 'bitcoin') */
   icon?: string;
 
   /** Network type: 'bitcoin' for Bitcoin, 'evm' for EVM-compatible chains */
@@ -64,7 +64,7 @@ export type NetworkInfo = {
  *   symbol: 'BTC',
  *   name: 'Bitcoin',
  *   decimals: 8,
- *   icon: '/icons/bitcoin.svg',
+ *   icon: '/logos/tokens/bitcoin.svg',
  * };
  * 
  * // ERC-20 token (USDC)
@@ -72,7 +72,7 @@ export type NetworkInfo = {
  *   symbol: 'USDC',
  *   name: 'USD Coin',
  *   decimals: 6,
- *   icon: '/icons/usdc.svg',
+ *   icon: '/logos/tokens/usdc.png',
  *   contractAddress: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
  * };
  * ```
@@ -87,7 +87,7 @@ export type TokenInfo = {
   /** Number of decimals (e.g., 8 for BTC, 18 for ETH, 6 for USDC) */
   decimals: number;
 
-  /** Icon path or identifier (e.g., '/icons/bitcoin.svg', 'bitcoin') */
+  /** Icon path or identifier (e.g., '/logos/tokens/bitcoin.svg', 'bitcoin') */
   icon?: string;
 
   /** 
@@ -107,9 +107,9 @@ export type TokenInfo = {
  * ```TypeScript
  * // BTC deposit from Bitcoin to Via Network
  * const btcDeposit: BridgeRoute = {
- *   id: 'bitcoin-mainnet-to-via-mainnet',
- *   fromNetwork: NETWORKS.BITCOIN_MAINNET,
- *   toNetwork: NETWORKS.VIA_MAINNET,
+ *   id: 'bitcoin-testnet4-to-via-testnet',
+ *   fromNetwork: NETWORKS.BITCOIN_TESTNET4,
+ *   toNetwork: NETWORKS.VIA_TESTNET,
  *   token: TOKENS.BTC,
  *   direction: 'deposit',
  *   enabled: true,
@@ -118,11 +118,11 @@ export type TokenInfo = {
  *   estimatedTime: '15-30 minutes',
  * };
  * 
- * // USDC deposit from Ethereum to Via Network (future)
+ * // USDC deposit from Ethereum Sepolia to Via Network
  * const usdcDeposit: BridgeRoute = {
- *   id: 'usdc-ethereum-to-via-mainnet',
- *   fromNetwork: NETWORKS.ETHEREUM_MAINNET,
- *   toNetwork: NETWORKS.VIA_MAINNET,
+ *   id: 'usdc-ethereum-sepolia-to-via-testnet',
+ *   fromNetwork: NETWORKS.ETHEREUM_SEPOLIA,
+ *   toNetwork: NETWORKS.VIA_TESTNET,
  *   token: TOKENS.USDC,
  *   direction: 'deposit',
  *   enabled: false,
@@ -132,7 +132,7 @@ export type TokenInfo = {
  * ```
  */
 export type BridgeRoute = {
-  /** Unique route identifier (e.g., 'bitcoin-mainnet-to-via-mainnet', 'usdc-ethereum-to-via-mainnet') */
+  /** Unique route identifier (e.g., 'bitcoin-testnet4-to-via-testnet', 'usdc-ethereum-sepolia-to-via-testnet') */
   id: string;
 
   /** Source network where the asset originates */

@@ -1,7 +1,7 @@
 // src/components/bridge/bridge-form.tsx
 "use client";
 import {useState, useMemo, useEffect} from "react";
-import dynamic from "next/dynamic";
+import { EvmWalletSelectorOverlay } from "@/components/wallets/evm-wallet-selector-overlay";
 import { cn } from "@/lib/utils";
 import { useBridgeSubmit } from "@/hooks/use-bridge-submit";
 import { useBalance} from "@/hooks/use-balance";
@@ -26,6 +26,7 @@ import {
 import ApprovalModal from "@/components/approval-modal";
 import {useDebounce} from "@/hooks/use-debounce";
 import { toL1Amount } from "@/helpers";
+import { btcToSats } from "@/utils/token-amount";
 import {
   FEE_RESERVE_BTC,
   MIN_DEPOSIT_BTC,
@@ -34,8 +35,6 @@ import {
   MIN_WITHDRAW_SATS,
 } from "@/services/constants";
 
-// Dynamic import for wallet selector to avoid SSR issue
-const WalletsSelectorContainer = dynamic(() => import("@/components/wallets/selector-container"), { ssr: false });
 
 interface BridgeFormProps {
   /** Initial mode */
@@ -131,7 +130,7 @@ export function BridgeForm({ initialMode = "deposit", className}:  BridgeFormPro
   const minAmountSats = mode === "deposit" ? MIN_DEPOSIT_SATS : MIN_WITHDRAW_SATS;
 
   // calculate net receive in sats
-  const amountInSats = Math.floor(amountNumber * 100_000_000);
+  const amountInSats = Number(btcToSats(amount));
   const netReceive = Math.max(0, amountInSats - (storeFeeEstimation?.fee ?? 0));
 
   // Source wallet validation based on route direction
@@ -255,7 +254,6 @@ export function BridgeForm({ initialMode = "deposit", className}:  BridgeFormPro
     await submit({
       route,
       amount,
-      amountNumber,
       recipientAddress,
       bitcoinAddress,
       bitcoinPublicKey,
@@ -345,11 +343,7 @@ export function BridgeForm({ initialMode = "deposit", className}:  BridgeFormPro
 
       {/* EVM Wallet Selector Modal */}
       {showEvmWalletSelector && (
-        <div style={{ position: "fixed", inset: 0, zIndex: 9999, pointerEvents: "none" }}>
-          <div style={{ pointerEvents: "auto" }}>
-            <WalletsSelectorContainer initialOpen={true} onClose={() => setShowEvmWalletSelector(false)} showTrigger={false} />
-          </div>
-        </div>
+        <EvmWalletSelectorOverlay onClose={() => setShowEvmWalletSelector(false)} />
       )}
       </div>
     </div>

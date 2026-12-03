@@ -5,7 +5,9 @@ import { getAddChainParams } from "@/lib/wagmi/chains";
 import { GetCurrentRoute } from "@/services/bridge/routes";
 import { executeEthereumClaim } from "@/services/ethereum/claim";
 import { useWithdrawalReadinessStore } from "@/store/withdrawal-readiness-store";
-import { useEthersSigner } from "@/hooks/use-ethers-signer";
+import { getWalletClient } from "@wagmi/core";
+import { wagmiConfig } from "@/lib/wagmi/config";
+import { clientToSigner } from "@/lib/wagmi/client-to-signer";
 
 export interface ClaimableWithdrawal {
   nonce: string;
@@ -26,7 +28,7 @@ export function useEthereumClaim() {
 
   // Claim happens on Ethereum L1 (withdraw destination)
   const route = useMemo(() => GetCurrentRoute("withdraw", "ethereum"), []);
-  const ethereumChainId = route.fromNetwork.chainId!;
+  const ethereumChainId = route.toNetwork.chainId!;
 
   const currentChainId = useChainId();
   const { mutateAsync: switchChainAsync } = useSwitchChain();
@@ -40,15 +42,16 @@ export function useEthereumClaim() {
     });
   }, [addEthereumChainParameter, currentChainId, ethereumChainId, switchChainAsync]);
 
-  // Ensure the signer is derived for the correct chain
-  const signer = useEthersSigner({ chainId: ethereumChainId });
   const isClaiming = useCallback((nonce: string) => claimingIds.has(nonce), [claimingIds]);
 
   const claim = useCallback(async (withdrawal: ClaimableWithdrawal) => {
-    if (!signer) throw new Error("Wallet not ready. Connect your wallet first.");
     setClaimingIds((prev) => new Set(prev).add(withdrawal.nonce));
     try {
+      // Switch first. Signer taken before switching stays bound to previous chain.
       await ensureOnEthereumNetwork();
+      const walletClient = await getWalletClient(wagmiConfig, { chainId: ethereumChainId });
+      if (!walletClient) throw new Error("Wallet not ready. Connect your wallet first.");
+      const signer = clientToSigner(walletClient);
 
       const result = await executeEthereumClaim({
         l1VaultAddress: withdrawal.l1VaultAddress,
@@ -67,7 +70,7 @@ export function useEthereumClaim() {
         return next;
       });
     }
-  }, [ensureOnEthereumNetwork, markAsClaimed, signer]);
+  }, [ensureOnEthereumNetwork, ethereumChainId, markAsClaimed]);
 
   return { claim, isClaiming, ensureOnEthereumNetwork, ethereumChainId };
 }

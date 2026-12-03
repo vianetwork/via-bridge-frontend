@@ -1,5 +1,8 @@
 import {BitcoinNetwork} from "@/services/bitcoin/types";
 import {env} from "@/lib/env";
+
+// Networks a build can target (src/lib/env.ts rejects mainnet).
+type SupportedNetwork = BitcoinNetwork.TESTNET | BitcoinNetwork.REGTEST;
 import { VIA_EVM_CHAIN_PARAMS, ViaNetwork} from "@/services/networks/evm";
 export { VIA_EVM_CHAIN_PARAMS } from "@/services/networks/evm";
 
@@ -16,8 +19,7 @@ export enum Layer {
 }
 
 // Backward compatibility. EVM params index by BTC env
-export const VIA_NETWORK_CONFIG: Record<BitcoinNetwork, (typeof VIA_EVM_CHAIN_PARAMS)[ViaNetwork]> = {
-  [BitcoinNetwork.MAINNET]: VIA_EVM_CHAIN_PARAMS[ViaNetwork.MAINNET],
+export const VIA_NETWORK_CONFIG: Record<SupportedNetwork, (typeof VIA_EVM_CHAIN_PARAMS)[ViaNetwork]> = {
   [BitcoinNetwork.TESTNET]: VIA_EVM_CHAIN_PARAMS[ViaNetwork.TESTNET],
   [BitcoinNetwork.REGTEST]: VIA_EVM_CHAIN_PARAMS[ViaNetwork.REGTEST],
 } as const;

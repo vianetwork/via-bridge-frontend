@@ -91,6 +91,17 @@ const removeTransactionsFromStorage = (txHashes: string[]): void => {
   }
 };
 
+// API now lists these transactions: drop their optimistic local copies from storage and store.
+function dropConfirmedLocalTransactions(confirmed: Transaction[]): void {
+  const hashes = confirmed.map(tx => tx.txHash);
+  if (hashes.length === 0) return;
+  removeTransactionsFromStorage(hashes);
+  const confirmedHashes = new Set(hashes);
+  useWalletStore.setState(state => ({
+    localTransactions: state.localTransactions.filter(tx => !confirmedHashes.has(tx.txHash)),
+  }));
+}
+
 interface WalletState {
   bitcoinAddress: string | null;
   bitcoinPublicKey: string | null;
@@ -390,14 +401,7 @@ export const useWalletStore = create<WalletState>((set, get) => ({
       const btcOnly = merged.filter(tx => (tx.symbol || 'BTC') === 'BTC');
       set({ btcTransactions: btcOnly });
 
-      // Clean up confirmed local
-      const confirmedTxHashes = formattedTransactions.map(tx => tx.txHash);
-      if (confirmedTxHashes.length > 0) {
-        removeTransactionsFromStorage(confirmedTxHashes);
-        set(state => ({
-          localTransactions: state.localTransactions.filter(tx => !confirmedTxHashes.includes(tx.txHash))
-        }));
-      }
+      dropConfirmedLocalTransactions(formattedTransactions);
 
     } catch (e) {
       console.error("Error fetching BTC transactions", e);
@@ -428,14 +432,7 @@ export const useWalletStore = create<WalletState>((set, get) => ({
       const ethOnly = merged.filter(tx => (tx.symbol || 'BTC') !== 'BTC');
       set({ ethTransactions: ethOnly });
 
-      // Clean up confirmed local
-      const confirmedTxHashes = formattedTransactions.map(tx => tx.txHash);
-      if (confirmedTxHashes.length > 0) {
-        removeTransactionsFromStorage(confirmedTxHashes);
-        set(state => ({
-          localTransactions: state.localTransactions.filter(tx => !confirmedTxHashes.includes(tx.txHash))
-        }));
-      }
+      dropConfirmedLocalTransactions(formattedTransactions);
     } catch (e) {
       console.error("Error fetching ETH transactions", e);
     } finally {
@@ -538,12 +535,7 @@ export const useWalletStore = create<WalletState>((set, get) => ({
           }
           try {
             const { request } = await import('sats-connect');
-            const targetName =
-              BRIDGE_CONFIG.defaultNetwork === 'mainnet'
-                ? 'Mainnet'
-                : BRIDGE_CONFIG.defaultNetwork === 'testnet4'
-                  ? 'Testnet4'
-                  : 'Regtest';
+            const targetName = BRIDGE_CONFIG.defaultNetwork === 'testnet4' ? 'Testnet4' : 'Regtest';
 
             const res = (await request('wallet_changeNetwork', {
               name: targetName,
@@ -644,7 +636,7 @@ export const useWalletStore = create<WalletState>((set, get) => ({
      const {wagmiConfig} = await import('@/lib/wagmi/config');
      const {VIA_NETWORK_CONFIG} = await import("@/services/config");
  
-     // Derive the configured chain dynamically (supports ViaTestnet or ViaMainnet)
+     // Derive the configured chain dynamically (ViaTestnet)
      const targetChainId = wagmiConfig.chains[0]?.id;
      if (!targetChainId) throw new Error('No chains configured in wagmiConfig');
  
