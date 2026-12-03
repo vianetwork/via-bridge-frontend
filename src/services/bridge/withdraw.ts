@@ -154,6 +154,8 @@ export async function executeWithdraw(params: WithdrawParams): Promise<WithdrawR
       }
     } catch {}
 
+    // abortablePromise only stops waiting: a write already started still reaches the wallet.
+    params.signal?.throwIfAborted();
     const withdrawPromise = signer.withdraw({
       to: params.recipientBitcoinAddress,
       amount: l2SatsAmount,

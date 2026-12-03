@@ -20,7 +20,7 @@ export default function BridgeInterface() {
     viaAddress,
     isXverseConnected,
     isMetamaskConnected,
-    transactions,
+    btcTransactions,
     isLoadingTransactions,
     fetchTransactions
   } = useWalletStore();
@@ -29,7 +29,7 @@ export default function BridgeInterface() {
   const isAnyWalletConnected = isXverseConnected || isMetamaskConnected;
 
   // Check if there are any pending transactions
-  const hasPendingTransactions = transactions.some(tx => tx.status !== "Processed" && tx.status !== "Failed");
+  const hasPendingTransactions = btcTransactions.some(tx => tx.status !== "Processed" && tx.status !== "Failed");
 
   // Memoized fetch function
   const handleRefresh = useCallback(() => {
@@ -83,9 +83,9 @@ export default function BridgeInterface() {
               <div className="flex items-center gap-2">
                 <Clock className="h-4 w-4" />
                 <span>Transaction History</span>
-                {transactions.length > 0 && (
+                {btcTransactions.length > 0 && (
                   <span className="bg-primary/10 text-primary text-xs rounded-full px-2 py-0.5">
-                    {transactions.length}
+                    {btcTransactions.length}
                   </span>
                 )}
               </div>
@@ -97,7 +97,7 @@ export default function BridgeInterface() {
                 <TransactionHistory
                   isLoading={isLoadingTransactions}
                   onRefresh={handleRefresh}
-                  transactions={transactions}
+                  transactions={btcTransactions}
                 />
               </div>
             )}

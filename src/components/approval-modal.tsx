@@ -33,6 +33,14 @@ type Props = {
   btcPriceUsd?: number;
 };
 
+function TokenIcon({ isBitcoin, token, textClass }: { isBitcoin: boolean; token?: TokenInfo; textClass: string }) {
+  if (isBitcoin) return <span className={`${textClass} font-bold text-slate-900`}>₿</span>;
+  if (token?.icon?.startsWith("/")) {
+    return <Image src={token.icon} alt={token.symbol} width={48} height={48} className="w-full h-full object-contain" />;
+  }
+  return <span className={`${textClass} font-bold text-slate-900`}>{token?.symbol?.charAt(0) || "?"}</span>;
+}
+
 export default function ApprovalModal({
                                         open,
                                         onOpenChange,
@@ -149,13 +157,7 @@ export default function ApprovalModal({
                   {/* From */}
                   <div className="text-center">
                     <div className="w-12 h-12 mx-auto rounded-full bg-slate-100 flex items-center justify-center mb-2 shadow-xs overflow-hidden" aria-hidden>
-                      {isBitcoin ? (
-                        <span className="text-lg font-bold text-slate-900">₿</span>
-                      ) : transactionData?.fromToken.icon && transactionData.fromToken.icon.startsWith('/') ? (
-                        <Image src={transactionData.fromToken.icon} alt={transactionData.fromToken.symbol} width={48} height={48} className="w-full h-full object-contain" />
-                      ) : (
-                        <span className="text-lg font-bold text-slate-900">{transactionData?.fromToken.symbol?.charAt(0) || "?"}</span>
-                      )}
+                      <TokenIcon isBitcoin={isBitcoin} token={transactionData?.fromToken} textClass="text-lg" />
                     </div>
                     <div className="text-base font-bold text-slate-900">
                       {transactionData?.fromAmount} {transactionData?.fromToken.symbol}
@@ -177,13 +179,7 @@ export default function ApprovalModal({
                   {/*To*/}
                   <div className="text-center">
                     <div className="w-12 h-12 mx-auto rounded-full bg-slate-100 flex items-center justify-center mb-2 shadow-xs overflow-hidden" aria-hidden>
-                      {isBitcoin ? (
-                        <span className="text-base font-bold text-slate-900">₿</span>
-                      ) : transactionData?.toToken.icon && transactionData.toToken.icon.startsWith('/') ? (
-                        <Image src={transactionData.toToken.icon} alt={transactionData.toToken.symbol} width={48} height={48} className="w-full h-full object-contain"/>
-                      ) : (
-                        <span className="text-base font-bold text-slate-900">{transactionData?.toToken.symbol?.charAt(0) || "?"}</span>
-                      )}
+                      <TokenIcon isBitcoin={isBitcoin} token={transactionData?.toToken} textClass="text-base" />
                     </div>
                     <div className="text-base font-bold text-slate-900">
                       {(transactionData?.toAmount ?? transactionData?.fromAmount) ?? ""} {transactionData?.toToken.symbol}

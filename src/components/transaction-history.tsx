@@ -56,11 +56,11 @@ export function TransactionHistory({ isLoading = false, onRefresh, transactions,
               onClick={onRefresh}
               disabled={isLoading}
               className="h-8 w-8 p-0"
+              aria-label="Refresh transactions"
             >
-              <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
             </Button>
           )}
-          <span className="sr-only">Refresh</span>
           <div className="relative group">
             <HelpCircle className="h-5 w-5 text-gray-400 hover:text-gray-600 cursor-help" />
             <div className="absolute bottom-full left-1/2 -translate-x-1/2 transform sm:left-auto sm:right-0 sm:translate-x-0 mb-2 px-3 py-2 text-xs text-white bg-gray-900 rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 whitespace-nowrap z-50 max-w-xs shadow-lg border border-gray-700 pointer-events-none">
@@ -83,13 +83,9 @@ export function TransactionHistory({ isLoading = false, onRefresh, transactions,
         </div>
       </div>
 
-      {isLoading && filteredTransactions.length === 0 ? (
+      {filteredTransactions.length === 0 ? (
         <div className="py-8 text-center text-sm text-muted-foreground">
-          Loading transactions...
-        </div>
-      ) : filteredTransactions.length === 0 ? (
-        <div className="py-8 text-center text-sm text-muted-foreground">
-          No transactions yet
+          {isLoading ? "Loading transactions..." : "No transactions yet"}
         </div>
       ) : (
         <div className="border rounded-md">

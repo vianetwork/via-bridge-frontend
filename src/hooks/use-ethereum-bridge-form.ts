@@ -27,21 +27,22 @@ import type { TransactionResult } from "@/hooks/use-bridge-submit";
 
 type EthereumSubmitOperation = "deposit" | "withdraw";
 
+// The one place a failed submit ends: shown inline and as a toast, never rethrown.
+// Rethrowing reached a button onClick that ignores the promise, an unhandled rejection.
 function handleEthereumBridgeSubmitError(
   error: unknown,
   operation: EthereumSubmitOperation,
   setSubmitError: (message: string) => void
-): boolean {
+): void {
   if (isAbortError(error)) {
     toast.info("Transfer cancelled");
-    return false;
+    return;
   }
 
   const title = operation === "deposit" ? "Deposit failed" : "Withdraw failed";
   const message = error instanceof Error ? error.message : title;
   setSubmitError(message);
   toast.error(title, { description: message });
-  return true;
 }
 
 export interface UseEthereumBridgeFormResult {
@@ -150,11 +151,10 @@ export function useEthereumBridgeForm(): UseEthereumBridgeFormResult {
   const balanceWalletAddress = mode === "deposit" ? (l1Address || viaAddress) : viaAddress;
   const isCorrectNetworkForBalance = mode === "deposit" ? isCorrectL1Network : isCorrectViaNetwork;
 
-  const balanceTokenAddress = mode === "deposit"
-    ? selectedAsset.addresses.sepolia
-    : isYieldEnabled
-      ? selectedAsset.vaultAddresses.via.yieldBearing
-      : selectedAsset.vaultAddresses.via.standard;
+  const viaVaultAddress = isYieldEnabled
+    ? selectedAsset.vaultAddresses.via.yieldBearing
+    : selectedAsset.vaultAddresses.via.standard;
+  const balanceTokenAddress = mode === "deposit" ? selectedAsset.addresses.sepolia : viaVaultAddress;
 
   const { balance, isLoading: isLoadingBalance, refetch: refetchBalance } = useEthereumBalance({
     tokenAddress: balanceTokenAddress,
@@ -176,34 +176,15 @@ export function useEthereumBridgeForm(): UseEthereumBridgeFormResult {
   const amountError = parsedAmount.error || null;
   const isAmountValid = parsedAmount.baseUnits !== undefined && !parsedAmount.error;
 
+  // Keep what the user typed so validation can flag it. Repairing input changed amounts: "0,5" became "05".
+  // A comma is accepted as the decimal separator; anything else invalid stays visible as an error.
   const handleAmountChange = (value: string) => {
-    // Be permissive while typing: keep only digits and a single decimal point, then truncate any extra decimals.
-    const sanitized = value.replace(/[^0-9.]/g, "");
-
-    const firstDotIndex = sanitized.indexOf(".");
-    const cleaned =
-      firstDotIndex === -1
-        ? sanitized
-        : sanitized.slice(0, firstDotIndex + 1) + sanitized.slice(firstDotIndex + 1).replace(/\./g, "");
-
-    if (!cleaned.includes(".")) {
-      setAmount(cleaned);
-      return;
-    }
-
-    const [intPart, decPart] = cleaned.split(".");
-    if (decPart && decPart.length > selectedAsset.decimals) {
-      setAmount(`${intPart}.${decPart.slice(0, selectedAsset.decimals)}`);
-      return;
-    }
-
-    setAmount(cleaned);
+    setAmount(value.replace(",", "."));
   };
 
+  // balance is formatUnits output: exact, unlike a float round-trip.
   const handleMax = () => {
-    if (!balance) return;
-    const max = Math.min(maxAmount, parseFloat(balance));
-    setAmount(max.toFixed(selectedAsset.decimals));
+    if (balance) setAmount(balance);
   };
 
   // AmountSlider emits the raw token amount (0..max), not a percentage.
@@ -271,9 +252,7 @@ export function useEthereumBridgeForm(): UseEthereumBridgeFormResult {
 
       toast.success(type === "deposit" ? "Deposit submitted" : "Withdrawal submitted!", { description: `Transaction: ${result.txHash}` });
     } catch (error: unknown) {
-      const shouldRethrow = handleEthereumBridgeSubmitError(error, type, setSubmitError);
-      if (!shouldRethrow) return;
-      throw error;
+      handleEthereumBridgeSubmitError(error, type, setSubmitError);
     } finally {
       setIsSubmitting(false);
       setApprovalOpen(false);

@@ -29,6 +29,8 @@ const eslintConfig = defineConfig([
       semi: ["error", "always"],
       "semi-style": ["error", "last"],
       "@typescript-eslint/no-explicit-any": "off",
+      // A ternary inside a ternary hides branches; use if/else, early return, a lookup table or a small component.
+      "no-nested-ternary": "error",
       // React Compiler rules new in eslint-plugin-react-hooks 7 flag existing effects.
       // Warn until those components are refactored. Fixing them changes runtime behaviour.
       "react-hooks/set-state-in-effect": "warn",

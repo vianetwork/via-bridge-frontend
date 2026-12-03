@@ -175,7 +175,8 @@ export function EthereumBridgeForm() {
 
           <ClaimSection isOpen={form.isClaimModalOpen} onOpenChange={form.setClaimModalOpen} onReadyCountChange={form.setReadyWithdrawalsCount} />
 
-          <form className="px-8 pb-8">
+          {/* Deposit and withdraw submit from their own buttons. Enter in a field must not reload the page. */}
+          <form className="px-8 pb-8" onSubmit={(event) => event.preventDefault()}>
             <NetworkLaneSelector route={form.route} onSwap={form.toggleMode} />
 
             <SourceWalletBanner walletType="evm" isConnected={sourceWalletStatus.isConnected} isCorrectNetwork={sourceWalletStatus.isCorrectNetwork} targetNetworkLabel={sourceWalletStatus.networkLabel} onConnect={() => setShowEvmWalletSelector(true)} onSwitchNetwork={() => form.ensureOnSourceNetwork().catch(console.warn)} />
@@ -183,7 +184,7 @@ export function EthereumBridgeForm() {
             {/* Gate amount inputs on wallet readiness to avoid confusing partial states (no wallet / wrong chain / zero balance). */}
             {sourceWalletStatus.isReady && form.balance && form.walletBalance > 0 && (
               <div className="space-y-6 mb-8">
-                <TransferAmountInput value={form.amount} onChange={form.handleAmountChange} onMax={form.handleMax} unit={form.amountUnit} placeHolder="0.0" maxDisabled={!form.balance || form.walletBalance <= 0} />
+                <TransferAmountInput value={form.amount} onChange={form.handleAmountChange} onMax={form.handleMax} unit={form.amountUnit} placeHolder="0.0" maxDisabled={!form.balance || form.walletBalance <= 0} error={form.amountError} />
               </div>
             )}
 
@@ -204,11 +205,11 @@ export function EthereumBridgeForm() {
             {form.mode === "deposit" ? (
               <DepositSection amount={form.amount} recipient={form.recipientAddress} onRecipientChange={form.setRecipientAddress} onSubmit={form.submitDeposit} isSubmitting={form.isSubmitting} error={form.submitError} />
             ) : (
-              <WithdrawSection amount={form.amount} recipient={form.recipientAddress} onRecipientChange={form.setRecipientAddress} expectedReceive={expectedReceiveDisplay} onSubmit={form.submitWithdraw} isSubmitting={form.isSubmitting} />
+              <WithdrawSection amount={form.amount} recipient={form.recipientAddress} onRecipientChange={form.setRecipientAddress} expectedReceive={expectedReceiveDisplay} onSubmit={form.submitWithdraw} isSubmitting={form.isSubmitting} error={form.submitError} />
             )}
 
             <div className="mt-8">
-              <Button variant="ghost" className="flex items-center justify-between w-full py-2 text-sm font-medium" onClick={() => setShowTransactions(!showTransactions)}>
+              <Button type="button" variant="ghost" className="flex items-center justify-between w-full py-2 text-sm font-medium" onClick={() => setShowTransactions(!showTransactions)}>
                 <div className="flex items-center gap-2">
                   <Clock className="h-4 w-4" />
                   <span>Transaction History</span>

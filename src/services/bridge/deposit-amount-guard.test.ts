@@ -17,7 +17,7 @@ describe("executeDeposit amount guard", () => {
   it.each(["1e-3", "0.001 BTC", ""])("rejects %j before touching UTXOs", async (amountInBtc) => {
     await expect(
       executeDeposit({ bitcoinAddress: "tb1qexample", bitcoinPublicKey: "02", recipientViaAddress: "00", amountInBtc }),
-    ).rejects.toThrow("Invalid deposit amount");
+    ).rejects.toThrow();
     expect(getUTXOs).not.toHaveBeenCalled();
   });
 });

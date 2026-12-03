@@ -5,7 +5,7 @@ import { AlertTriangle, Wallet, Copy, CheckCircle2 } from "lucide-react";
 import { useWalletStore } from "@/store/wallet-store";
 import { Layer } from "@/services/config";
 import { maskAddress } from "@/utils";
-import { useMemo, useState, useEffect } from "react";
+import { useId, useMemo, useState, useEffect } from "react";
 import { EvmWalletSelectorOverlay } from "@/components/wallets/evm-wallet-selector-overlay";
 
 
@@ -30,10 +30,8 @@ interface AddressFieldWithWalletProps {
  * - Supports EVM (VIA), Bitcoin, and Ethereum L1 modes
  * - Guides the user through states: disconnected, wrong network, using wallet, manual override
  *
- * - "usingWallet" means the input value equals the connected wallet address (on correct network)
- * - "usingManual" means the input value does NOT equal the connected wallet address
- * - "showManual" forces the manual entry UI (e.g., after clicking "Enter a different address")
- * - We autofill once when connected and on the correct network if the user hasn't typed yet
+ * - "showManual" is the source of truth: manual entry, or the connected wallet on the correct network
+ * - Outside manual entry the value follows the wallet; in manual entry it is what the user typed
  */
 export default function AddressFieldWithWallet({
   mode,
@@ -87,36 +85,45 @@ export default function AddressFieldWithWallet({
 
   // Local UI state
   const [showManual, setShowManual] = useState(false); // Explicitly reveal manual entry UI
-  const [userHasTyped, setUserHasTyped] = useState(false); // Set after the user starts typing into the input
   const [copied, setCopied] = useState(false); // Track if the address has been copied to clipboard
   const [showEVMSelector, setShowEvmSelector] = useState(false); // show EVM wallet selector
 
-  /**
-   * Autofill behavior:
-   * - When connected on the correct network and a wallet address exists
-   * - If the user hasn't typed and the input is empty, fill the input with the wallet address
-   */
+  const inputId = useId();
+
+  // Manual entry starts empty, so the placeholder and hint show and nothing needs deleting first.
+  const startManualEntry = () => {
+    // A second click must not wipe a draft already being typed.
+    if (showManual) return;
+    setShowManual(true);
+    onChange("");
+  };
+
+  // Outside manual mode the submitted value is exactly the address the card shows, and empty when it shows none.
+  // Filling only an empty field kept account A after a switch to B while the card showed B.
+  const shownWalletAddress = connected && correctNetwork ? walletAddress : "";
   useEffect(() => {
-    if (!connected || !correctNetwork) return;
-    if (!walletAddress) return;
-    if (userHasTyped) return;
-    if (!value || value.trim() === "") {
-      onChange(walletAddress);
-    }
-  }, [connected, correctNetwork, walletAddress, userHasTyped, value, onChange]);
+    if (!showManual && value !== shownWalletAddress) onChange(shownWalletAddress);
+  }, [showManual, shownWalletAddress, value, onChange]);
 
   // UX helpers
   const computedPlaceholder = useMemo(
-    () => placeholder ?? (isEvm ? "0x..." : "bc1..."),
-    [placeholder, isEvm]
+    () => placeholder ?? (isEvm || isEth ? "0x..." : "bc1..."),
+    [placeholder, isEvm, isEth]
   );
 
   // Derived state
-  const usingWallet =
-    connected && correctNetwork && !!walletAddress && !!value && value === walletAddress;
-  const usingManual = !!value && !usingWallet;
+  // Source comes from the mode, not from comparing strings: a typed address equal to the account is still manual.
+  const usingWallet = !showManual && !!shownWalletAddress;
+  const usingManual = showManual && !!value;
 
-  const computedLabel = label ?? (isEvm ? "Recipient Via Address" : isEth ? "Recipient Ethereum Address" : "Recipient Bitcoin Address");
+  let networkName = "Bitcoin";
+  if (isEvm) networkName = "Via";
+  else if (isEth) networkName = "Ethereum";
+  let sourceName = "Unknown";
+  if (usingManual) sourceName = "Manual";
+  else if (usingWallet) sourceName = "Wallet";
+
+  const computedLabel = label ?? `Recipient ${networkName} Address`;
 
   // Copy address handler
   const handleCopyAddress = async () => {
@@ -142,7 +149,7 @@ export default function AddressFieldWithWallet({
     <div className={className ? `mb-8 ${className}` : "mb-8"}>
       {/* Header: Field label and source pill */}
       <div className="flex items-center justify-between mb-4">
-        <label className="text-sm font-semibold text-slate-900 uppercase tracking-wide">{computedLabel}</label>
+        <label htmlFor={inputId} className="text-sm font-semibold text-slate-900 uppercase tracking-wide">{computedLabel}</label>
         {(usingWallet || usingManual) && (
           <div className={`text-[10px] font-semibold px-3 py-1 rounded-full border shadow-xs ${usingManual ? 'border-slate-300 text-slate-700 bg-white' : 'border-blue-200 text-blue-700 bg-blue-50'}`}>
             {usingManual ? 'Source: Manual' : 'Source: Wallet'}
@@ -152,7 +159,7 @@ export default function AddressFieldWithWallet({
 
       {/* Screen-reader only: announce source changes non-visually */}
       <span className="sr-only" aria-live="polite">
-        Recipient source: {usingManual ? "Manual" : usingWallet ? "Wallet" : "Unknown"}
+        Recipient source: {sourceName}
       </span>
 
       {/* Connected but on the wrong network -> nudge to switch */}
@@ -165,7 +172,7 @@ export default function AddressFieldWithWallet({
               </div>
               <div>
                 <div className="font-semibold text-sm text-amber-900 mb-0.5">Wrong Network Detected</div>
-                <div className="text-xs text-amber-700">{isEvm ? 'Switch to VIA network' : isEth ? 'Switch to Ethereum network' : 'Switch to Bitcoin network'} to auto-fill address</div>
+                <div className="text-xs text-amber-700">Switch to {isEvm ? "VIA" : networkName} network to auto-fill address</div>
               </div>
             </div>
             <button 
@@ -219,7 +226,7 @@ export default function AddressFieldWithWallet({
                     <button 
                       type="button" 
                       className="px-4 py-2 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 shadow-xs whitespace-nowrap" 
-                      onClick={() => setShowManual(true)}
+                      onClick={startManualEntry}
                     >
                       Use Different
                     </button>
@@ -253,7 +260,7 @@ export default function AddressFieldWithWallet({
                   <button 
                     type="button" 
                     className="text-slate-700 bg-white border-2 border-slate-300 rounded-lg px-5 py-2.5 text-sm font-medium hover:bg-slate-50 shadow-xs" 
-                    onClick={() => setShowManual(true)}
+                    onClick={startManualEntry}
                   >
                     Enter Manually Instead
                   </button>
@@ -267,8 +274,8 @@ export default function AddressFieldWithWallet({
       {/* Manual entry section */}
       {showManual && (
         <div className="space-y-4">
-          {/* While connected, allow switching back to the wallet address */}
-          {connected && (
+          {/* Only an eligible wallet can replace a manual draft: on the wrong network this would clear it. */}
+          {!!shownWalletAddress && (
             <div className="bg-slate-50 border border-slate-300 rounded-lg p-4 shadow-xs">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
@@ -283,10 +290,7 @@ export default function AddressFieldWithWallet({
                 <button 
                   type="button" 
                   className="px-4 py-2 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 shadow-xs" 
-                  onClick={() => { 
-                    if (walletAddress) onChange(walletAddress); 
-                    setShowManual(false); 
-                  }}
+                  onClick={() => setShowManual(false)}
                 >
                   Use Wallet
                 </button>
@@ -303,16 +307,14 @@ export default function AddressFieldWithWallet({
               spellCheck={false}
               placeholder={computedPlaceholder}
               value={value}
-              onChange={(e) => {
-                // First keystroke disables autofill for this session
-                if (!userHasTyped && e.target.value.trim().length > 0) setUserHasTyped(true);
-                onChange(e.target.value);
-              }}
+              onChange={(e) => onChange(e.target.value)}
               className="peer w-full font-mono border-2 border-dashed border-slate-400 bg-slate-50 focus:border-blue-500 focus:bg-white rounded-lg px-4 placeholder-shown:pr-28 py-4 text-base focus:outline-hidden focus:ring-2 focus:ring-blue-200 shadow-inner placeholder:text-slate-400 transition-all"
-              aria-label={computedLabel}
+              id={inputId}
+              // The user just asked to type an address: put the cursor there.
+              autoFocus
             />
             <div className="pointer-events-none absolute inset-y-0 right-3 flex items-center transition-opacity duration-150 opacity-0 peer-placeholder-shown:opacity-100">
-              <span className="text-[10px] text-slate-400">Enter {isEvm ? "Via" : isEth ? "Ethereum" : "Bitcoin"} address manually</span>
+              <span className="text-[10px] text-slate-400">Enter {networkName} address manually</span>
             </div>
           </div>
 
@@ -373,7 +375,7 @@ export default function AddressFieldWithWallet({
       )}
 
       {/* EVM Wallet Selector Dialog */}
-      {isEvm && showEVMSelector && (
+      {(isEvm || isEth) && showEVMSelector && (
         <EvmWalletSelectorOverlay onClose={() => setShowEvmSelector(false)} />
       )}
     </div>

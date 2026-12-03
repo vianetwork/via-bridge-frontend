@@ -8,6 +8,7 @@ import {
 import { GetCurrentRoute } from "@/services/bridge/routes";
 import { getEvmTxExplorerUrl } from "@/services/bridge/explorer";
 import { abortablePromise } from "@/utils/promise";
+import { toBaseUnits } from "@/utils/token-amount";
 
 /** Input payload for an Ethereum to VIA deposit. */
 export interface ExecuteEthereumDepositParams {
@@ -46,22 +47,22 @@ export async function executeEthereumDeposit(params: ExecuteEthereumDepositParam
 
   if (!tokenAddress || !vaultAddress) throw new Error("Missing token or vault address for this asset");
 
-  const decimals = asset.decimals;
-  // Normalize user input to token decimals before converting to units.
-  const amountStr = parseFloat(amount).toFixed(decimals);
-  const amountBN = ethers.parseUnits(amountStr, decimals);
+  const amountBN = toBaseUnits(amount, asset.decimals);
 
   const tokenRead = new ethers.Contract(tokenAddress, ERC20_ABI, signer);
   const userAddress = await signer.getAddress();
   const allowance = await tokenRead.allowance(userAddress, vaultAddress);
 
   // Approve only when the current allowance is insufficient.
+  // abortablePromise only stops waiting: a write already started still reaches the wallet. Check before each one.
   if (allowance < amountBN) {
+    signal?.throwIfAborted();
     const approveTx = await abortablePromise(tokenRead.approve(vaultAddress, amountBN), signal);
     await abortablePromise(approveTx.wait(), signal);
   }
 
   const vault = new ethers.Contract(vaultAddress, VAULT_ABI, signer);
+  signal?.throwIfAborted();
   const tx = await abortablePromise(vault.depositWithBridge(amountBN, recipientViaAddress), signal);
   await abortablePromise(tx.wait(), signal);
 

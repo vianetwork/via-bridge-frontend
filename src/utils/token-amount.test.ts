@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { btcToSats } from "./token-amount";
+import { btcToSats, parseTokenAmount } from "./token-amount";
 
 describe("btcToSats", () => {
   it("converts amounts that floating-point math rounds down", () => {
@@ -23,5 +23,17 @@ describe("btcToSats", () => {
     expect(btcToSats(".")).toBe(0n);
     expect(btcToSats("abc")).toBe(0n);
     expect(btcToSats("-1")).toBe(0n);
+  });
+});
+
+describe("parseTokenAmount", () => {
+  it.each(["0", "0.0", "0.000000", ".0"])("rejects zero %j instead of treating it as a valid amount", (value) => {
+    expect(parseTokenAmount(value, 6).error).toBe("Enter an amount greater than 0");
+  });
+
+  it("accepts the smallest positive amount", () => {
+    const parsed = parseTokenAmount("0.000001", 6);
+    expect(parsed.baseUnits).toBe(1n);
+    expect(parsed.error).toBeUndefined();
   });
 });

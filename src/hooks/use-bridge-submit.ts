@@ -112,6 +112,7 @@ export function useBridgeSubmit(): UseBridgeSubmitResult {
         addLocalTransaction({
           type: "deposit",
           amount,
+          symbol: route.token.symbol,
           status: "Pending",
           txHash: result.txId,
           l1ExplorerUrl: result.explorerUrl,
@@ -143,6 +144,7 @@ export function useBridgeSubmit(): UseBridgeSubmitResult {
           addLocalTransaction({
             type: "withdraw",
             amount,
+            symbol: route.token.symbol,
             status: "Pending",
             txHash: result.txHash,
             l2ExplorerUrl: result.explorerUrl,
