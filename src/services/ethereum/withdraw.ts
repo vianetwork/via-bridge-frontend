@@ -42,6 +42,8 @@ export async function executeEthereumWithdraw(params: ExecuteEthereumWithdrawPar
   const amountBN = toBaseUnits(amount, asset.decimals);
 
   const vault = new ethers.Contract(vaultAddress, VAULT_ABI, signer);
+  // abortablePromise only stops waiting: a write already started still reaches the wallet.
+  signal?.throwIfAborted();
   const tx = await abortablePromise(vault.withdraw(amountBN, recipientEthereumAddress), signal);
   await abortablePromise(tx.wait(), signal);
 

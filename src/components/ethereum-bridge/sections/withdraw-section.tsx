@@ -10,9 +10,10 @@ interface WithdrawSectionProps {
   expectedReceive?: string | null;
   onSubmit: () => Promise<void>;
   isSubmitting: boolean;
+  error?: string | null;
 }
 
-export function WithdrawSection({ amount, recipient, onRecipientChange, expectedReceive, onSubmit, isSubmitting }: WithdrawSectionProps) {
+export function WithdrawSection({ amount, recipient, onRecipientChange, expectedReceive, onSubmit, isSubmitting, error }: WithdrawSectionProps) {
   const canSubmit = !isSubmitting && !!amount && !!recipient;
 
   return (
@@ -37,6 +38,8 @@ export function WithdrawSection({ amount, recipient, onRecipientChange, expected
       >
         {isSubmitting ? "Processing..." : "Withdraw"}
       </button>
+
+      {error && <p role="alert" className="text-sm text-red-500">{error}</p>}
     </div>
   );
 }

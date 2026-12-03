@@ -34,6 +34,7 @@ function Harness() {
 afterEach(() => {
   submitted = "";
   wallet.isMetamaskConnected = true;
+  wallet.isCorrectViaNetwork = true;
   wallet.viaAddress = A;
 });
 
@@ -80,5 +81,45 @@ describe("AddressFieldWithWallet recipient", () => {
     render(<AddressFieldWithWallet mode="ethereum" value="" onChange={() => {}} />);
     await user.click(screen.getByRole("button", { name: "Connect Wallet" }));
     expect(screen.getByRole("dialog", { name: "EVM wallets" })).toBeTruthy();
+  });
+
+  it("a second Enter Manually Instead click keeps the draft", async () => {
+    const user = userEvent.setup();
+    wallet.isMetamaskConnected = false;
+    wallet.viaAddress = null;
+    render(<Harness />);
+    await user.click(screen.getByRole("button", { name: "Enter Manually Instead" }));
+    await user.type(screen.getByRole("textbox"), B);
+    await user.click(screen.getByRole("button", { name: "Enter Manually Instead" }));
+    expect(submitted).toBe(B);
+  });
+
+  it("offers Use Wallet only for a wallet on the right network", async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    await user.click(screen.getByRole("button", { name: "Use Different" }));
+    expect(screen.getByRole("button", { name: "Use Wallet" })).toBeTruthy();
+
+    wallet.isCorrectViaNetwork = false;
+    await user.type(screen.getByRole("textbox"), B);
+    expect(screen.queryByRole("button", { name: "Use Wallet" })).toBeNull();
+    expect(submitted).toBe(B);
+  });
+
+  it("labels a typed address as manual even when it equals the account", async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    await user.click(screen.getByRole("button", { name: "Use Different" }));
+    await user.type(screen.getByRole("textbox"), A);
+    expect(screen.getByText("Source: Manual")).toBeTruthy();
+  });
+
+  it("defaults to a 0x placeholder in Ethereum mode", async () => {
+    const user = userEvent.setup();
+    wallet.isMetamaskConnected = false;
+    wallet.viaAddress = null;
+    render(<AddressFieldWithWallet mode="ethereum" value="" onChange={() => {}} />);
+    await user.click(screen.getByRole("button", { name: "Enter Manually Instead" }));
+    expect(screen.getByRole("textbox").getAttribute("placeholder")).toBe("0x...");
   });
 });

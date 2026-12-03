@@ -7,7 +7,7 @@ const SATS_PER_BTC = 10 ** L1_BTC_DECIMALS;  // 100_000_000
 
 // Deposit minimums and fee reserves
 export const MIN_DEPOSIT_SATS = 20_000; // 0.0002 BTC
-const FEE_RESERVE_SATS = 10_000; // 0.0001 BTC
+export const FEE_RESERVE_SATS = 10_000; // 0.0001 BTC
 export const MIN_DEPOSIT_BTC = MIN_DEPOSIT_SATS / SATS_PER_BTC; // 0.0002 BTC
 export const FEE_RESERVE_BTC = FEE_RESERVE_SATS / SATS_PER_BTC;  // 0.0001 BTC
 

@@ -26,9 +26,11 @@ import {
 import ApprovalModal from "@/components/approval-modal";
 import {useDebounce} from "@/hooks/use-debounce";
 import { toL1Amount } from "@/helpers";
-import { btcToSats } from "@/utils/token-amount";
+import { formatUnits } from "ethers";
+import { btcToSats, parseTokenAmount } from "@/utils/token-amount";
 import {
   FEE_RESERVE_BTC,
+  FEE_RESERVE_SATS,
   MIN_DEPOSIT_BTC,
   MIN_DEPOSIT_SATS,
   MIN_WITHDRAW_BTC,
@@ -108,11 +110,11 @@ export function BridgeForm({ initialMode = "deposit", className}:  BridgeFormPro
     token: route.token,
   });
 
-  // parse amount to number
-  const amountNumber = useMemo(() => {
-    const n = parseFloat(amount);
-    return Number.isFinite(n) ? n : 0;
-  }, [amount]);
+  // One strict parse drives validation, the summary and the signed PSBT. parseFloat accepted "0.001000009"
+  // while signing truncated it to 0.001 BTC: what was shown was not what was signed.
+  const parsedAmount = useMemo(() => parseTokenAmount(amount, 8), [amount]);
+  const amountSats = parsedAmount.baseUnits ?? 0n;
+  const amountNumber = Number(amountSats) / 100_000_000;
 
   // calculate max amount (balance - fee reserve for deposits)
   const maxAmount = useMemo(() => {
@@ -130,7 +132,7 @@ export function BridgeForm({ initialMode = "deposit", className}:  BridgeFormPro
   const minAmountSats = mode === "deposit" ? MIN_DEPOSIT_SATS : MIN_WITHDRAW_SATS;
 
   // calculate net receive in sats
-  const amountInSats = Number(btcToSats(amount));
+  const amountInSats = Number(amountSats);
   const netReceive = Math.max(0, amountInSats - (storeFeeEstimation?.fee ?? 0));
 
   // Source wallet validation based on route direction
@@ -163,9 +165,9 @@ export function BridgeForm({ initialMode = "deposit", className}:  BridgeFormPro
   }, [route.fromNetwork.type, isXverseConnected, isMetamaskConnected, bitcoinAddress, bitcoinPublicKey, viaAddress, isCorrectBitcoinNetwork, isCorrectViaNetwork]);
 
   // validation
-  const hasAmount = amount.trim().length > 0 && amountNumber > 0;
-  const isAmountValid = hasAmount && amountNumber >= minAmount;
-  const isAmountBelowMin = hasAmount && amountNumber < minAmount;
+  const hasAmount = amountSats > 0n;
+  const isAmountValid = !parsedAmount.error && amountSats >= BigInt(minAmountSats);
+  const isAmountBelowMin = hasAmount && amountSats < BigInt(minAmountSats);
   
   const hasRecipientAddress = recipientAddress.trim().length > 0;
 
@@ -192,6 +194,9 @@ export function BridgeForm({ initialMode = "deposit", className}:  BridgeFormPro
     if (!isRecipientValid) {
       return `Enter a valid ${route.toNetwork.displayName} address`;
     }
+    if (parsedAmount.error) {
+      return parsedAmount.error;
+    }
     if (!hasAmount) {
       return "Enter transfer amount";
     }
@@ -207,8 +212,12 @@ export function BridgeForm({ initialMode = "deposit", className}:  BridgeFormPro
     setRecipientAddress("");
   };
 
+  // Integer sats: maxAmount.toFixed(8) could round up past the spendable balance.
   const handleMaxAmount = () => {
-    setAmount(maxAmount.toFixed(8));
+    if (!balance) return;
+    const reserve = route.fromNetwork.type === "bitcoin" ? BigInt(FEE_RESERVE_SATS) : 0n;
+    const maxSats = btcToSats(balance) - reserve;
+    setAmount(maxSats > 0n ? formatUnits(maxSats, 8) : "0");
   };
 
   const handleSliderChange = (value: number) => {
@@ -290,7 +299,7 @@ export function BridgeForm({ initialMode = "deposit", className}:  BridgeFormPro
           {/*Amount section conditionally shown if a balance is available*/}
           { balance && parseFloat(balance) > 0 && (
             <div className="space-y-6 mb-8">
-              <TransferAmountInput value={amount} onChange={setAmount} onMax={handleMaxAmount} unit={unit} placeHolder="0.0" maxDisabled={!balance || parseFloat(balance) <= 0}/>
+              <TransferAmountInput value={amount} onChange={setAmount} onMax={handleMaxAmount} unit={unit} placeHolder="0.0" maxDisabled={!balance || parseFloat(balance) <= 0} error={parsedAmount.error}/>
             </div>
           )}
 

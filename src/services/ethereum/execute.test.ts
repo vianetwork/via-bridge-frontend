@@ -52,6 +52,18 @@ describe("Ethereum bridge execution", () => {
     expect(calls[1].target).toBe(vault);
   });
 
+  it("never starts a wallet write once the transfer is cancelled", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      executeEthereumWithdraw({ asset: usdc, amount: "1", recipientEthereumAddress: recipient, isYield: false, signer, signal: controller.signal }),
+    ).rejects.toThrow();
+    await expect(
+      executeEthereumDeposit({ asset: usdc, amount: "1", recipientViaAddress: recipient, isYield: false, signer, signal: controller.signal }),
+    ).rejects.toThrow();
+    expect(calls).toEqual([]);
+  });
+
   it.each(["0,5", "-1", "1.1234567", "0", ""])("rejects %j instead of signing a repaired amount", async (amount) => {
     await expect(
       executeEthereumWithdraw({ asset: usdc, amount, recipientEthereumAddress: recipient, isYield: false, signer }),

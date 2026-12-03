@@ -30,10 +30,8 @@ interface AddressFieldWithWalletProps {
  * - Supports EVM (VIA), Bitcoin, and Ethereum L1 modes
  * - Guides the user through states: disconnected, wrong network, using wallet, manual override
  *
- * - "usingWallet" means the input value equals the connected wallet address (on correct network)
- * - "usingManual" means the input value does NOT equal the connected wallet address
- * - "showManual" forces the manual entry UI (e.g., after clicking "Enter a different address")
- * - We autofill once when connected and on the correct network if the user hasn't typed yet
+ * - "showManual" is the source of truth: manual entry, or the connected wallet on the correct network
+ * - Outside manual entry the value follows the wallet; in manual entry it is what the user typed
  */
 export default function AddressFieldWithWallet({
   mode,
@@ -94,6 +92,8 @@ export default function AddressFieldWithWallet({
 
   // Manual entry starts empty, so the placeholder and hint show and nothing needs deleting first.
   const startManualEntry = () => {
+    // A second click must not wipe a draft already being typed.
+    if (showManual) return;
     setShowManual(true);
     onChange("");
   };
@@ -107,14 +107,14 @@ export default function AddressFieldWithWallet({
 
   // UX helpers
   const computedPlaceholder = useMemo(
-    () => placeholder ?? (isEvm ? "0x..." : "bc1..."),
-    [placeholder, isEvm]
+    () => placeholder ?? (isEvm || isEth ? "0x..." : "bc1..."),
+    [placeholder, isEvm, isEth]
   );
 
   // Derived state
-  const usingWallet =
-    connected && correctNetwork && !!walletAddress && !!value && value === walletAddress;
-  const usingManual = !!value && !usingWallet;
+  // Source comes from the mode, not from comparing strings: a typed address equal to the account is still manual.
+  const usingWallet = !showManual && !!shownWalletAddress;
+  const usingManual = showManual && !!value;
 
   const computedLabel = label ?? (isEvm ? "Recipient Via Address" : isEth ? "Recipient Ethereum Address" : "Recipient Bitcoin Address");
 
@@ -267,8 +267,8 @@ export default function AddressFieldWithWallet({
       {/* Manual entry section */}
       {showManual && (
         <div className="space-y-4">
-          {/* While connected, allow switching back to the wallet address */}
-          {connected && (
+          {/* Only an eligible wallet can replace a manual draft: on the wrong network this would clear it. */}
+          {!!shownWalletAddress && (
             <div className="bg-slate-50 border border-slate-300 rounded-lg p-4 shadow-xs">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
@@ -283,10 +283,7 @@ export default function AddressFieldWithWallet({
                 <button 
                   type="button" 
                   className="px-4 py-2 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 shadow-xs" 
-                  onClick={() => { 
-                    if (walletAddress) onChange(walletAddress); 
-                    setShowManual(false); 
-                  }}
+                  onClick={() => setShowManual(false)}
                 >
                   Use Wallet
                 </button>

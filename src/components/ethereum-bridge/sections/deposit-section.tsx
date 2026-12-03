@@ -32,7 +32,7 @@ export function DepositSection({ amount, recipient, onRecipientChange, onSubmit,
         {isSubmitting ? "Processing..." : "Deposit"}
       </button>
 
-      {error && <p className="text-sm text-red-500">{error}</p>}
+      {error && <p role="alert" className="text-sm text-red-500">{error}</p>}
     </div>
   );
 }

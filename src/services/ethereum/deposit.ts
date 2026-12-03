@@ -54,12 +54,15 @@ export async function executeEthereumDeposit(params: ExecuteEthereumDepositParam
   const allowance = await tokenRead.allowance(userAddress, vaultAddress);
 
   // Approve only when the current allowance is insufficient.
+  // abortablePromise only stops waiting: a write already started still reaches the wallet. Check before each one.
   if (allowance < amountBN) {
+    signal?.throwIfAborted();
     const approveTx = await abortablePromise(tokenRead.approve(vaultAddress, amountBN), signal);
     await abortablePromise(approveTx.wait(), signal);
   }
 
   const vault = new ethers.Contract(vaultAddress, VAULT_ABI, signer);
+  signal?.throwIfAborted();
   const tx = await abortablePromise(vault.depositWithBridge(amountBN, recipientViaAddress), signal);
   await abortablePromise(tx.wait(), signal);
 

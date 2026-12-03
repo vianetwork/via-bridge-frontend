@@ -23,4 +23,13 @@ describe("Button", () => {
     await user.click(screen.getByRole("button", { name: "Send" }));
     expect(onSubmit).toHaveBeenCalledOnce();
   });
+
+  it("keeps an explicit type on a slotted child", () => {
+    render(
+      <Button asChild type="submit">
+        <button>Slotted</button>
+      </Button>,
+    );
+    expect(screen.getByRole("button", { name: "Slotted" }).getAttribute("type")).toBe("submit");
+  });
 });

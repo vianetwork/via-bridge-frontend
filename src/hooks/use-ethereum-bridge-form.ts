@@ -27,21 +27,22 @@ import type { TransactionResult } from "@/hooks/use-bridge-submit";
 
 type EthereumSubmitOperation = "deposit" | "withdraw";
 
+// The one place a failed submit ends: shown inline and as a toast, never rethrown.
+// Rethrowing reached a button onClick that ignores the promise, an unhandled rejection.
 function handleEthereumBridgeSubmitError(
   error: unknown,
   operation: EthereumSubmitOperation,
   setSubmitError: (message: string) => void
-): boolean {
+): void {
   if (isAbortError(error)) {
     toast.info("Transfer cancelled");
-    return false;
+    return;
   }
 
   const title = operation === "deposit" ? "Deposit failed" : "Withdraw failed";
   const message = error instanceof Error ? error.message : title;
   setSubmitError(message);
   toast.error(title, { description: message });
-  return true;
 }
 
 export interface UseEthereumBridgeFormResult {
@@ -252,9 +253,7 @@ export function useEthereumBridgeForm(): UseEthereumBridgeFormResult {
 
       toast.success(type === "deposit" ? "Deposit submitted" : "Withdrawal submitted!", { description: `Transaction: ${result.txHash}` });
     } catch (error: unknown) {
-      const shouldRethrow = handleEthereumBridgeSubmitError(error, type, setSubmitError);
-      if (!shouldRethrow) return;
-      throw error;
+      handleEthereumBridgeSubmitError(error, type, setSubmitError);
     } finally {
       setIsSubmitting(false);
       setApprovalOpen(false);

@@ -205,7 +205,7 @@ export function EthereumBridgeForm() {
             {form.mode === "deposit" ? (
               <DepositSection amount={form.amount} recipient={form.recipientAddress} onRecipientChange={form.setRecipientAddress} onSubmit={form.submitDeposit} isSubmitting={form.isSubmitting} error={form.submitError} />
             ) : (
-              <WithdrawSection amount={form.amount} recipient={form.recipientAddress} onRecipientChange={form.setRecipientAddress} expectedReceive={expectedReceiveDisplay} onSubmit={form.submitWithdraw} isSubmitting={form.isSubmitting} />
+              <WithdrawSection amount={form.amount} recipient={form.recipientAddress} onRecipientChange={form.setRecipientAddress} expectedReceive={expectedReceiveDisplay} onSubmit={form.submitWithdraw} isSubmitting={form.isSubmitting} error={form.submitError} />
             )}
 
             <div className="mt-8">
