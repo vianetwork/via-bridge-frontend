@@ -1,0 +1,52 @@
+{
+  "id": "deposit-yield",
+  "step": "deposit",
+  "mode": "yield",
+  "milestone": "source",
+  "provenance": {
+    "chainId": "11155111",
+    "blockNumber": "10452863",
+    "blockHash": "0x472b78d1199b71d1e997053be44014142a9ab323b17ade12169990883e329536",
+    "transactionHash": "0x72f0bea9a5f2d9c916be0970460917a5c40e16c93a3e51aabab4fa4867eddd8a",
+    "rpc": "https://11155111.rpc.thirdweb.com",
+    "rpcMethods": [
+      "eth_getTransactionReceipt",
+      "eth_getTransactionByHash",
+      "eth_chainId"
+    ],
+    "fetchedAt": "2026-12-03T23:00:03.455Z",
+    "trimmed": "logs reduced to the DepositMessageSent log; other receipt fields dropped"
+  },
+  "transaction": {
+    "to": "0x15cc81d136277b5d38f75151dd5d0db0571526fc",
+    "selector": "0x9815e7ec"
+  },
+  "status": "success",
+  "event": {
+    "name": "DepositMessageSent",
+    "signature": "event DepositMessageSent(uint256 indexed vaultNonce, address indexed l1Vault, address indexed l2Vault, address receiver, uint256 shares)",
+    "fragmentSource": "via subgraph@b6e04b4c815cab4e97323e0b49c8b1df680d91c7 subgraphs/eth-monitor/abis/Contract.json",
+    "emitter": "0x51Df0d26818d3ee4Ff115defd96Eee88425A2Cd7",
+    "emitterImplementation": "0x1f45B8e58Afb0e370FF399EF561502c54d129a52"
+  },
+  "logs": [
+    {
+      "logIndex": "49",
+      "address": "0x51df0d26818d3ee4ff115defd96eee88425a2cd7",
+      "topics": [
+        "0x696ce69bddf4a3f48bf1f074cab8d9e93af801bf2502df845805a8ee6b6026d1",
+        "0x0000000000000000000000000000000000000000000000000000000000000038",
+        "0x00000000000000000000000015cc81d136277b5d38f75151dd5d0db0571526fc",
+        "0x000000000000000000000000327d741e500e11ab69f9d1a496a0ab4f934fa463"
+      ],
+      "data": "0x0000000000000000000000007c88c1296f6cfc8b5b8102aed241b347e31c5611000000000000000000000000000000000000000000000000000000012a05f200"
+    }
+  ],
+  "decodedArgs": {
+    "vaultNonce": "56",
+    "l1Vault": "0x15Cc81D136277b5D38f75151dD5D0DB0571526Fc",
+    "l2Vault": "0x327d741E500E11Ab69F9D1A496A0ab4F934fA463",
+    "receiver": "0x7c88c1296F6CfC8b5b8102AEd241B347e31c5611",
+    "shares": "5000000000"
+  }
+}

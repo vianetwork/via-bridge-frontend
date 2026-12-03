@@ -1,0 +1,52 @@
+{
+  "id": "withdraw-yield",
+  "step": "withdraw",
+  "mode": "yield",
+  "milestone": "source",
+  "provenance": {
+    "chainId": "25223",
+    "blockNumber": "677",
+    "blockHash": "0xf15feb4874e20368c88d9dbadd527322c500f8a7acb6cdea44d84872ab5ed38c",
+    "transactionHash": "0xd38a553d07d03f51fcd20f9962f0c1551fa828d4615cc93ed7bc991d0cbfa835",
+    "rpc": "https://explorer.testnet.vianetwork.xyz/api/eth-rpc",
+    "rpcMethods": [
+      "eth_getTransactionReceipt",
+      "eth_getTransactionByHash",
+      "eth_chainId"
+    ],
+    "fetchedAt": "2026-12-03T23:00:11.880Z",
+    "trimmed": "logs reduced to the WithdrawalSent log; other receipt fields dropped"
+  },
+  "transaction": {
+    "to": "0x327d741e500e11ab69f9d1a496a0ab4f934fa463",
+    "selector": "0x00f714ce"
+  },
+  "status": "success",
+  "event": {
+    "name": "WithdrawalSent",
+    "signature": "event WithdrawalSent(uint256 indexed nonce, address indexed l1Vault, address indexed l2Vault, address receiver, uint256 shares)",
+    "fragmentSource": "via subgraph@b6e04b4c815cab4e97323e0b49c8b1df680d91c7 subgraphs/l2-monitor/abis/Contract.json",
+    "emitter": "0x9dA9DEA66940b14933Dc884F8E0ddb95D04DF21E",
+    "emitterImplementation": "0x6b434C39ce251840cAab05Ad8b9c5cC5702bF73f"
+  },
+  "logs": [
+    {
+      "logIndex": "3",
+      "address": "0x9da9dea66940b14933dc884f8e0ddb95d04df21e",
+      "topics": [
+        "0xa78c28fc89910573a8dd50562b999127a1f9078f3d83bb2059c0dfc21646e9d4",
+        "0x000000000000000000000000000000000000000000000000000000000000000d",
+        "0x00000000000000000000000015cc81d136277b5d38f75151dd5d0db0571526fc",
+        "0x000000000000000000000000327d741e500e11ab69f9d1a496a0ab4f934fa463"
+      ],
+      "data": "0x000000000000000000000000a1810a1f32f4dc6c5112b5b837b6975e56b489cc00000000000000000000000000000000000000000000000000000000014f718c"
+    }
+  ],
+  "decodedArgs": {
+    "nonce": "13",
+    "l1Vault": "0x15Cc81D136277b5D38f75151dD5D0DB0571526Fc",
+    "l2Vault": "0x327d741E500E11Ab69F9D1A496A0ab4F934fA463",
+    "receiver": "0xa1810a1f32F4DC6c5112b5b837b6975E56b489cc",
+    "shares": "21983628"
+  }
+}

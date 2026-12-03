@@ -1,0 +1,47 @@
+{
+  "derived": true,
+  "note": "Hand-made from the captured fixtures in this folder. Not observed on chain; never use as evidence.",
+  "cases": [
+    {
+      "id": "wrong-emitter",
+      "derivedFrom": "deposit-standard.json",
+      "change": "DepositMessageSent log address set to the called vault S0 instead of the Sepolia bridge; topics and data unchanged",
+      "step": "deposit",
+      "mode": "standard",
+      "eventName": "DepositMessageSent",
+      "logs": [
+        {
+          "logIndex": "174",
+          "address": "0xdfa2de059b80dd48c6f51e1ee791241f144a7f54",
+          "topics": [
+            "0x696ce69bddf4a3f48bf1f074cab8d9e93af801bf2502df845805a8ee6b6026d1",
+            "0x0000000000000000000000000000000000000000000000000000000000000023",
+            "0x000000000000000000000000dfa2de059b80dd48c6f51e1ee791241f144a7f54",
+            "0x00000000000000000000000059bc242ebb43e05707b05fbe04682c6e35efb056"
+          ],
+          "data": "0x000000000000000000000000a8274abd4fe5636f7d407ed0b5387b060147e8a80000000000000000000000000000000000000000000000000000000000989680"
+        }
+      ]
+    },
+    {
+      "id": "missing-log",
+      "derivedFrom": "deposit-standard.json",
+      "change": "DepositMessageSent log 174 removed; the vault Transfer log 173 from the same receipt kept",
+      "step": "deposit",
+      "mode": "standard",
+      "eventName": "DepositMessageSent",
+      "logs": [
+        {
+          "logIndex": "173",
+          "address": "0xdfa2de059b80dd48c6f51e1ee791241f144a7f54",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "0x000000000000000000000000dfa2de059b80dd48c6f51e1ee791241f144a7f54"
+          ],
+          "data": "0x0000000000000000000000000000000000000000000000000000000000989680"
+        }
+      ]
+    }
+  ]
+}
