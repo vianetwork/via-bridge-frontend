@@ -39,10 +39,20 @@ export function parseTokenAmount(value: string, decimals: number): ParsedTokenAm
 
   try {
     const baseUnits = parseUnits(normalized, decimals);
+    if (baseUnits === 0n) return { raw, normalized, baseUnits, error: "Enter an amount greater than 0" };
     return { raw, normalized, baseUnits };
   } catch {
     return { raw, normalized: "", error: "Invalid amount" };
   }
+}
+
+/**
+ * toBaseUnits parses an amount exactly or throws: transactions must never sign a rounded or repaired value.
+ */
+export function toBaseUnits(value: string, decimals: number): bigint {
+  const { baseUnits, error } = parseTokenAmount(value, decimals);
+  if (error || baseUnits === undefined || baseUnits <= 0n) throw new Error(error ?? "Invalid amount");
+  return baseUnits;
 }
 
 /**

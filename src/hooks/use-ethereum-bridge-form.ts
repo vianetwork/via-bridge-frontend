@@ -176,34 +176,15 @@ export function useEthereumBridgeForm(): UseEthereumBridgeFormResult {
   const amountError = parsedAmount.error || null;
   const isAmountValid = parsedAmount.baseUnits !== undefined && !parsedAmount.error;
 
+  // Keep what the user typed so validation can flag it. Repairing input changed amounts: "0,5" became "05".
+  // A comma is accepted as the decimal separator; anything else invalid stays visible as an error.
   const handleAmountChange = (value: string) => {
-    // Be permissive while typing: keep only digits and a single decimal point, then truncate any extra decimals.
-    const sanitized = value.replace(/[^0-9.]/g, "");
-
-    const firstDotIndex = sanitized.indexOf(".");
-    const cleaned =
-      firstDotIndex === -1
-        ? sanitized
-        : sanitized.slice(0, firstDotIndex + 1) + sanitized.slice(firstDotIndex + 1).replace(/\./g, "");
-
-    if (!cleaned.includes(".")) {
-      setAmount(cleaned);
-      return;
-    }
-
-    const [intPart, decPart] = cleaned.split(".");
-    if (decPart && decPart.length > selectedAsset.decimals) {
-      setAmount(`${intPart}.${decPart.slice(0, selectedAsset.decimals)}`);
-      return;
-    }
-
-    setAmount(cleaned);
+    setAmount(value.replace(",", "."));
   };
 
+  // balance is formatUnits output: exact, unlike a float round-trip.
   const handleMax = () => {
-    if (!balance) return;
-    const max = Math.min(maxAmount, parseFloat(balance));
-    setAmount(max.toFixed(selectedAsset.decimals));
+    if (balance) setAmount(balance);
   };
 
   // AmountSlider emits the raw token amount (0..max), not a percentage.

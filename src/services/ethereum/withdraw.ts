@@ -6,6 +6,7 @@ import { GetCurrentRoute } from "@/services/bridge/routes";
 import { getEvmTxExplorerUrl } from "@/services/bridge/explorer";
 import {ethers} from "ethers";
 import { abortablePromise } from "@/utils/promise";
+import { toBaseUnits } from "@/utils/token-amount";
 
 export interface ExecuteEthereumWithdrawParams {
   asset: SupportedAsset;
@@ -31,15 +32,14 @@ export async function executeEthereumWithdraw(params: ExecuteEthereumWithdrawPar
 
   const route = GetCurrentRoute("withdraw", "ethereum");
 
+  // Withdrawals are signed on Via, so the vault is the Via deployment. The Ethereum address has no code there.
   const vaultAddress = isYield
-    ? asset.vaultAddresses.ethereum.yieldBearing
-    : asset.vaultAddresses.ethereum.standard;
+    ? asset.vaultAddresses.via.yieldBearing
+    : asset.vaultAddresses.via.standard;
 
   if (!vaultAddress) throw new Error("Missing vault address for this asset");
 
-  const decimals = asset.decimals;
-  const amountStr = parseFloat(amount).toFixed(decimals);
-  const amountBN = ethers.parseUnits(amountStr, decimals);
+  const amountBN = toBaseUnits(amount, asset.decimals);
 
   const vault = new ethers.Contract(vaultAddress, VAULT_ABI, signer);
   const tx = await abortablePromise(vault.withdraw(amountBN, recipientEthereumAddress), signal);
