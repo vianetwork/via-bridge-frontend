@@ -16,7 +16,9 @@
     "typecheck": "next typegen && tsc --noEmit",
     "knip": "knip",
     "postinstall": "node scripts/install-skills.mjs",
-    "check:hosts": "node scripts/check-hosts.mjs"
+    "check:hosts": "node scripts/check-hosts.mjs",
+    "check:dupes": "jscpd --config .jscpd.json",
+    "health": "jscpd --config .jscpd.json --health --threshold 100"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.3.1",
@@ -58,6 +60,7 @@
     "eslint": "^10.14.0",
     "eslint-config-next": "^16.5.0",
     "eslint-plugin-unicorn": "^80.0.0",
+    "jscpd": "^5.4.3",
     "jsdom": "^31.0.1",
     "knip": "^6.50.0",
     "konsistent": "^1.0.0-beta.13",

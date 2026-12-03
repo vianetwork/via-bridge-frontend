@@ -91,6 +91,17 @@ const removeTransactionsFromStorage = (txHashes: string[]): void => {
   }
 };
 
+// API now lists these transactions: drop their optimistic local copies from storage and store.
+function dropConfirmedLocalTransactions(confirmed: Transaction[]): void {
+  const hashes = confirmed.map(tx => tx.txHash);
+  if (hashes.length === 0) return;
+  removeTransactionsFromStorage(hashes);
+  const confirmedHashes = new Set(hashes);
+  useWalletStore.setState(state => ({
+    localTransactions: state.localTransactions.filter(tx => !confirmedHashes.has(tx.txHash)),
+  }));
+}
+
 interface WalletState {
   bitcoinAddress: string | null;
   bitcoinPublicKey: string | null;
@@ -390,14 +401,7 @@ export const useWalletStore = create<WalletState>((set, get) => ({
       const btcOnly = merged.filter(tx => (tx.symbol || 'BTC') === 'BTC');
       set({ btcTransactions: btcOnly });
 
-      // Clean up confirmed local
-      const confirmedTxHashes = formattedTransactions.map(tx => tx.txHash);
-      if (confirmedTxHashes.length > 0) {
-        removeTransactionsFromStorage(confirmedTxHashes);
-        set(state => ({
-          localTransactions: state.localTransactions.filter(tx => !confirmedTxHashes.includes(tx.txHash))
-        }));
-      }
+      dropConfirmedLocalTransactions(formattedTransactions);
 
     } catch (e) {
       console.error("Error fetching BTC transactions", e);
@@ -428,14 +432,7 @@ export const useWalletStore = create<WalletState>((set, get) => ({
       const ethOnly = merged.filter(tx => (tx.symbol || 'BTC') !== 'BTC');
       set({ ethTransactions: ethOnly });
 
-      // Clean up confirmed local
-      const confirmedTxHashes = formattedTransactions.map(tx => tx.txHash);
-      if (confirmedTxHashes.length > 0) {
-        removeTransactionsFromStorage(confirmedTxHashes);
-        set(state => ({
-          localTransactions: state.localTransactions.filter(tx => !confirmedTxHashes.includes(tx.txHash))
-        }));
-      }
+      dropConfirmedLocalTransactions(formattedTransactions);
     } catch (e) {
       console.error("Error fetching ETH transactions", e);
     } finally {

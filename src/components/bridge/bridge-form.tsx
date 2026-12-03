@@ -1,7 +1,7 @@
 // src/components/bridge/bridge-form.tsx
 "use client";
 import {useState, useMemo, useEffect} from "react";
-import dynamic from "next/dynamic";
+import { EvmWalletSelectorOverlay } from "@/components/wallets/evm-wallet-selector-overlay";
 import { cn } from "@/lib/utils";
 import { useBridgeSubmit } from "@/hooks/use-bridge-submit";
 import { useBalance} from "@/hooks/use-balance";
@@ -35,8 +35,6 @@ import {
   MIN_WITHDRAW_SATS,
 } from "@/services/constants";
 
-// Dynamic import for wallet selector to avoid SSR issue
-const WalletsSelectorContainer = dynamic(() => import("@/components/wallets/selector-container"), { ssr: false });
 
 interface BridgeFormProps {
   /** Initial mode */
@@ -345,11 +343,7 @@ export function BridgeForm({ initialMode = "deposit", className}:  BridgeFormPro
 
       {/* EVM Wallet Selector Modal */}
       {showEvmWalletSelector && (
-        <div style={{ position: "fixed", inset: 0, zIndex: 9999, pointerEvents: "none" }}>
-          <div style={{ pointerEvents: "auto" }}>
-            <WalletsSelectorContainer initialOpen={true} onClose={() => setShowEvmWalletSelector(false)} showTrigger={false} />
-          </div>
-        </div>
+        <EvmWalletSelectorOverlay onClose={() => setShowEvmWalletSelector(false)} />
       )}
       </div>
     </div>

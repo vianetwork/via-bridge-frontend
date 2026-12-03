@@ -11,6 +11,7 @@ npm ci
 npm run typecheck
 npm run lint
 npm test
+npm run check:dupes
 NEXT_PUBLIC_NETWORK=testnet4 NEXT_PUBLIC_API_URL=https://api.example.invalid \
   NEXT_PUBLIC_WALLETCONNECT_ID=placeholder npm run build
 ```
@@ -26,9 +27,16 @@ Response headers and the CSP come from `scripts/postbuild.mjs`, which writes `ou
 Chain RPCs come from `src/lib/wagmi/chains.ts`. Change a chain host there only. Other new external origins belong in the script's `connect-src` lists.
 After changing any URL, run `npm run check:hosts`: it fails on hosts that no longer resolve. The CSP ships Report-Only: check the browser console for violations after `npm run preview`.
 
+## Duplication
+
+`npm run check:dupes` fails on any exact copy of 5 lines or 50 tokens in production `src` (`.jscpd.json`). Tests are excluded: each test keeps its own setup.
+Before merging two copies, check that they must change together. Deposit and withdraw, or Bitcoin and Ethereum flows, can share a shape and still differ in rules.
+A copy kept on purpose goes between `// jscpd:ignore-start <reason>` and `// jscpd:ignore-end`.
+
 ## Audits
 
 `npm run konsistent` (structure conventions in `konsistent.json`) and `npm run knip` (unused files, exports, dependencies) report findings. A finding is a question for the user: fix the code, or change the rule. Edit `konsistent.json` through the `konsistent-config` skill.
+`npm run health` prints jscpd's health score (duplication, dead code, complexity). It never fails on duplication; `check:dupes` does.
 
 ## Skills
 
@@ -36,6 +44,7 @@ After changing any URL, run `npm run check:hosts`: it fails on hosts that no lon
 
 - `modern-web-guidance`: run first for HTML, CSS and client-side JavaScript work.
 - `konsistent-config`, `konsistent-fix-violations`: for `konsistent.json` and its findings.
+- `jscpd`, `dry-refactoring`: for `check:dupes` findings. Their example commands use other paths and flags. `npm run check:dupes` alone decides pass or fail.
 
 ## Comments
 
