@@ -2,7 +2,10 @@ import { z } from "zod";
 import { BitcoinNetwork } from "@/services/bitcoin/types";
 
 const schema = z.object({
-    NEXT_PUBLIC_NETWORK: z.enum(BitcoinNetwork),
+    // Via mainnet has no chain host or bridge address yet. Its placeholders were removed, so a mainnet build fails here.
+    NEXT_PUBLIC_NETWORK: z.enum([BitcoinNetwork.TESTNET, BitcoinNetwork.REGTEST], {
+        error: "NEXT_PUBLIC_NETWORK must be testnet4 or regtest: Via mainnet is not supported yet",
+    }),
     NEXT_PUBLIC_ENABLE_FAUCET: z.preprocess(
         (val) => val === "true" || val === true,
         z.boolean(),

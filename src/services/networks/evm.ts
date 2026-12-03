@@ -1,4 +1,4 @@
-import { ViaMainnet, ViaTestnet } from '@/lib/wagmi/chains';
+import { ViaTestnet } from '@/lib/wagmi/chains';
 
 /**
  * VIA EVM Network identities
@@ -7,7 +7,6 @@ import { ViaMainnet, ViaTestnet } from '@/lib/wagmi/chains';
  * Mapped to Bitcoin environments via BTC_ENV_TO_VIA_NETWORK
  */
 export enum ViaNetwork {
-  MAINNET = "via-mainnet",
   TESTNET = "via-testnet",
   REGTEST = "via-regtest",
 }
@@ -33,7 +32,7 @@ export type AddEthereumChainParameters = {
 /**
  * VIA EVM network configurations for adding/switching chains in EVM wallets.
  *
- * Generated from Wagmi chain definitions (ViaTestnet, ViaMainnet) to ensure consistency
+ * Generated from the Wagmi chain definition (ViaTestnet) to ensure consistency
  * across the application. REGTEST remains custom for local development.
  *
  * Used by wagmi/EIP-1193 providers (Metamask, Rabby wallet, Rainbow, WalletConnect, etc.) to add/switch to VIA networks.
@@ -50,13 +49,6 @@ export const VIA_EVM_CHAIN_PARAMS: Record<ViaNetwork, AddEthereumChainParameters
     nativeCurrency: ViaTestnet.nativeCurrency,
     rpcUrls: [...ViaTestnet.rpcUrls.default.http],
     blockExplorerUrls: [ViaTestnet.blockExplorers.default.url],
-  },
-  [ViaNetwork.MAINNET]: {
-    chainId: `0x${ViaMainnet.id.toString(16)}`,
-    chainName: ViaMainnet.name,
-    nativeCurrency: ViaMainnet.nativeCurrency,
-    rpcUrls: [...ViaMainnet.rpcUrls.default.http],
-    blockExplorerUrls: [ViaMainnet.blockExplorers.default.url],
   },
   // REGTEST remains custom for local development
   [ViaNetwork.REGTEST]: {

@@ -24,7 +24,7 @@
  * 
  * // EVM network (Via)
  * const via: NetworkInfo = {
- *   id: 'via-mainnet',
+ *   id: 'via-testnet',
  *   displayName: 'Via Network',
  *   chainId: 5223,
  *   type: 'evm',
@@ -33,7 +33,7 @@
  * ```
  */
 export type NetworkInfo = {
-  /** Unique identifier (e.g., 'bitcoin-mainnet', 'ethereum-mainnet', 'via-mainnet') */
+  /** Unique identifier (e.g., 'bitcoin-testnet4', 'ethereum-sepolia', 'via-testnet') */
   id: string;
 
   /** Display name shown to users (e.g., 'Bitcoin', 'Ethereum', 'Via Network') */
@@ -107,9 +107,9 @@ export type TokenInfo = {
  * ```TypeScript
  * // BTC deposit from Bitcoin to Via Network
  * const btcDeposit: BridgeRoute = {
- *   id: 'bitcoin-mainnet-to-via-mainnet',
- *   fromNetwork: NETWORKS.BITCOIN_MAINNET,
- *   toNetwork: NETWORKS.VIA_MAINNET,
+ *   id: 'bitcoin-testnet4-to-via-testnet',
+ *   fromNetwork: NETWORKS.BITCOIN_TESTNET4,
+ *   toNetwork: NETWORKS.VIA_TESTNET,
  *   token: TOKENS.BTC,
  *   direction: 'deposit',
  *   enabled: true,
@@ -118,11 +118,11 @@ export type TokenInfo = {
  *   estimatedTime: '15-30 minutes',
  * };
  * 
- * // USDC deposit from Ethereum to Via Network (future)
+ * // USDC deposit from Ethereum Sepolia to Via Network
  * const usdcDeposit: BridgeRoute = {
- *   id: 'usdc-ethereum-to-via-mainnet',
- *   fromNetwork: NETWORKS.ETHEREUM_MAINNET,
- *   toNetwork: NETWORKS.VIA_MAINNET,
+ *   id: 'usdc-ethereum-sepolia-to-via-testnet',
+ *   fromNetwork: NETWORKS.ETHEREUM_SEPOLIA,
+ *   toNetwork: NETWORKS.VIA_TESTNET,
  *   token: TOKENS.USDC,
  *   direction: 'deposit',
  *   enabled: false,
@@ -132,7 +132,7 @@ export type TokenInfo = {
  * ```
  */
 export type BridgeRoute = {
-  /** Unique route identifier (e.g., 'bitcoin-mainnet-to-via-mainnet', 'usdc-ethereum-to-via-mainnet') */
+  /** Unique route identifier (e.g., 'bitcoin-testnet4-to-via-testnet', 'usdc-ethereum-sepolia-to-via-testnet') */
   id: string;
 
   /** Source network where the asset originates */

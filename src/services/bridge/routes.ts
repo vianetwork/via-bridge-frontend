@@ -1,8 +1,6 @@
 import {BridgeRoute} from './types';
 import {NETWORKS} from "@/services/bridge/networks";
 import {TOKENS} from "@/services/bridge/tokens";
-import {BRIDGE_CONFIG} from "@/services/config";
-import {BitcoinNetwork} from '@/services/bitcoin/types';
 
 /**
  * All supported bridge routes
@@ -15,9 +13,7 @@ import {BitcoinNetwork} from '@/services/bitcoin/types';
  * - **Withdraw**: Via Network → Bitcoin (burns on Via, unlocks BTC)
  * 
  * **Available Routes:**
- * - `bitcoin-mainnet-to-via-mainnet` - Deposit BTC from Bitcoin Mainnet to Via Mainnet (disabled)
  * - `bitcoin-testnet4-to-via-testnet` - Deposit BTC from Bitcoin Testnet4 to Via Testnet (enabled)
- * - `via-mainnet-to-bitcoin-mainnet` - Withdraw BTC from Via Mainnet to Bitcoin Mainnet (disabled)
  * - `via-testnet-to-bitcoin-testnet4` - Withdraw BTC from Via Testnet to Bitcoin Testnet4 (enabled)
  * 
  * **Data Sources: **
@@ -42,7 +38,7 @@ import {BitcoinNetwork} from '@/services/bitcoin/types';
  * ```typescript
  * // Check if a specific route is enabled
  * const isMainnetLive = BRIDGE_ROUTES
- *   .find(r => r.id === 'bitcoin-mainnet-to-via-mainnet')?.enabled;
+ *   .find(r => r.id === 'bitcoin-testnet4-to-via-testnet')?.enabled;
  * ```
  * 
  * @see {@link BridgeRoute} for the route type definition
@@ -51,30 +47,12 @@ import {BitcoinNetwork} from '@/services/bitcoin/types';
  */
 const BRIDGE_ROUTES: BridgeRoute[] = [
   {
-    id: 'bitcoin-mainnet-to-via-mainnet',
-    fromNetwork: NETWORKS.BITCOIN_MAINNET,
-    toNetwork: NETWORKS.VIA_MAINNET,
-    token: TOKENS.BTC,
-    direction: "deposit",
-    enabled: false, // TODO enable when via network mainnet is live
-    // TODO add estimated time and or min/max amount
-},
-  {
     id: 'bitcoin-testnet4-to-via-testnet',
     fromNetwork: NETWORKS.BITCOIN_TESTNET4,
     toNetwork: NETWORKS.VIA_TESTNET,
     token: TOKENS.BTC,
     direction: "deposit",
     enabled: true
-    // TODO add estimated time and or min/max amount
-  },
-  {
-    id: 'via-mainnet-to-bitcoin-mainnet',
-    fromNetwork: NETWORKS.VIA_MAINNET,
-    toNetwork: NETWORKS.BITCOIN_MAINNET,
-    token: TOKENS.BTC,
-    direction: "withdraw",
-    enabled: false //  TODO enable when via network mainnet is live,
     // TODO add estimated time and or min/max amount
   },
   {
@@ -100,22 +78,6 @@ const BRIDGE_ROUTES: BridgeRoute[] = [
     token: TOKENS.USDC,
     direction: 'withdraw',
     enabled: true,
-  }, // TODO enable Mainnet routes when mainnet is ready
-  {
-    id: 'usdc-ethereum-mainnet-to-via-mainnet',
-    fromNetwork: NETWORKS.ETHEREUM_MAINNET,
-    toNetwork: NETWORKS.VIA_MAINNET,
-    token: TOKENS.USDC,
-    direction: 'deposit',
-    enabled: false,
-  },
-  {
-    id: 'usdc-via-mainnet-to-ethereum-mainnet',
-    fromNetwork: NETWORKS.VIA_MAINNET,
-    toNetwork: NETWORKS.ETHEREUM_MAINNET,
-    token: TOKENS.USDC,
-    direction: 'withdraw',
-    enabled: false,
   },
 ];
 
@@ -140,13 +102,8 @@ type BridgeType = 'bitcoin' | 'ethereum';
  */
 export function GetCurrentRoute(direction: 'deposit' | 'withdraw', bridgeType: BridgeType = 'bitcoin', token?: string): BridgeRoute {
 
-  const isMainnet = BRIDGE_CONFIG.defaultNetwork === BitcoinNetwork.MAINNET;
-
-  // Determine bridge network based on type and environment
-  const bridgeNetworkId = bridgeType === 'bitcoin' ? (isMainnet ? NETWORKS.BITCOIN_MAINNET.id : NETWORKS.BITCOIN_TESTNET4.id)
-    : (isMainnet ? NETWORKS.ETHEREUM_MAINNET.id : NETWORKS.ETHEREUM_SEPOLIA.id);
-
-  const viaNetworkId = isMainnet ? NETWORKS.VIA_MAINNET.id : NETWORKS.VIA_TESTNET.id;
+  const bridgeNetworkId = bridgeType === 'bitcoin' ? NETWORKS.BITCOIN_TESTNET4.id : NETWORKS.ETHEREUM_SEPOLIA.id;
+  const viaNetworkId = NETWORKS.VIA_TESTNET.id;
 
   const tokenSymbol = token ?? (bridgeType === 'bitcoin' ? TOKENS.BTC.symbol : TOKENS.USDC.symbol);
 

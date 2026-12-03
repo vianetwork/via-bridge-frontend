@@ -23,7 +23,8 @@ That placeholder build writes `out/`. `npm run deploy` rebuilds before publishin
 Everything runs in the browser. Server features break the export: route handlers reading `Request`, middleware or `proxy.ts`, server actions, `cookies()`, and `headers()`/`redirects()` in `next.config.ts`.
 
 Response headers and the CSP come from `scripts/postbuild.mjs`, which writes `out/_headers` after every build.
-A new external origin (API, RPC, wallet service) belongs in that script's `connect-src` lists. The CSP ships Report-Only: check the browser console for violations after `npm run preview`.
+Chain RPCs come from `src/lib/wagmi/chains.ts`. Change a chain host there only. Other new external origins belong in the script's `connect-src` lists.
+After changing any URL, run `npm run check:hosts`: it fails on hosts that no longer resolve. The CSP ships Report-Only: check the browser console for violations after `npm run preview`.
 
 ## Audits
 

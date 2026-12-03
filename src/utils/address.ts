@@ -1,6 +1,9 @@
 // src/utils/address.ts
 import { isAddress, getAddress } from "viem";
+import * as btc from "@scure/btc-signer";
 import { SYSTEM_CONTRACTS_ADDRESSES_RANGE} from "@/services/constants";
+import { BRIDGE_CONFIG } from "@/services/config";
+import { BitcoinNetwork } from "@/services/bitcoin/types";
 
 /**
  * Mask a wallet address for logging/display.
@@ -23,18 +26,25 @@ export function maskAddresses(addresses: string[], visibleStart = 6, visibleEnd 
   return addresses.map((a) => maskAddress(a, visibleStart, visibleEnd));
 }
 
+// Regtest has separate bech32 prefix. scure-btc-signer only ships mainnet and testnet parameters.
+const REGTEST_NETWORK = { ...btc.TEST_NETWORK, bech32: "bcrt" };
+const BTC_NETWORKS = {
+  [BitcoinNetwork.MAINNET]: btc.NETWORK,
+  [BitcoinNetwork.TESTNET]: btc.TEST_NETWORK,
+  [BitcoinNetwork.REGTEST]: REGTEST_NETWORK,
+};
+
 /**
- * Verify a Bitcoin address (simple bech32 length/prefix check).
- * Supports bc1 (mainnet), tb1 (testnet), and bcr (regtest).
- * NOTE: This mirrors the current zod refine used in forms. Replace with a full bech32 decoded if needed later.
+ * verifyBitcoinAddress accepts SegWit and Taproot addresses of given network only.
+ * Decoding checks bech32/bech32m checksum and prefix: typos and wrong-network addresses fail.
  */
-function verifyBitcoinAddress(address: string): boolean {
-  if (!address) return false;
-  if (address.startsWith("bc1") || address.startsWith("tb1") || address.startsWith("bcr")) {
-    const len = address.length;
-    return len >= 42 && len <= 62;
+function verifyBitcoinAddress(address: string, network: BitcoinNetwork): boolean {
+  try {
+    const decoded = btc.Address(BTC_NETWORKS[network]).decode(address);
+    return decoded.type === "wpkh" || decoded.type === "wsh" || decoded.type === "tr";
+  } catch {
+    return false;
   }
-  return false;
 }
 
 /**
@@ -72,9 +82,14 @@ function verifyEvmAddress(address: string): boolean {
  *
  * @param address - The address to verify
  * @param networkType - The network type to verify against (evm, bitcoin)
+ * @param bitcoinNetwork - Bitcoin network a bitcoin address must belong to. Defaults to deployment network.
  * @returns true if valid, otherwise false
  */
-export function verifyRecipientAddress(address: string, networkType: "bitcoin" | "evm"): boolean {
+export function verifyRecipientAddress(
+  address: string,
+  networkType: "bitcoin" | "evm",
+  bitcoinNetwork: BitcoinNetwork = BRIDGE_CONFIG.defaultNetwork,
+): boolean {
   if (!address) return false;
-  return networkType === "bitcoin" ? verifyBitcoinAddress(address) : verifyEvmAddress(address);
+  return networkType === "bitcoin" ? verifyBitcoinAddress(address, bitcoinNetwork) : verifyEvmAddress(address);
 }

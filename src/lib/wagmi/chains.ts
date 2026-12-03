@@ -1,4 +1,4 @@
-import { mainnet as viemMainnet, sepolia as viemSepolia } from "viem/chains";
+import { sepolia as viemSepolia } from "viem/chains";
 import { defineChain, type Chain } from 'viem';
 import type { AddEthereumChainParameter } from 'viem';
 
@@ -17,33 +17,15 @@ export const ViaTestnet = defineChain({
   testnet: true,
 });
 
-export const ViaMainnet = defineChain({
-  id: 5223,  // 0x1467
-  name: 'Via Network',
-  nativeCurrency: { name: 'BTC', symbol: 'BTC', decimals: 18 },
-  rpcUrls: {
-    default: { http: ['https://via.viablockchain.dev'] }, // TODO update if needed
-    public: { http: ['https://via.viablockchain.dev'] },
-  },
-  blockExplorers: {
-    default: { name: 'Blockscout', url: 'https://blockscout.onvia.org' },
-  },
-  testnet: false,
-});
-
 // Ethereum Sepolia - extend viem's build-in with custom RPC if needed
 export const EthereumSepolia = defineChain({
   ...viemSepolia,
   rpcUrls: {
     default: {
-      http: [process.env.NEXT_PUBLIC_SEPOLIA_RPC_URL || 'https://eth-sepolia.g.alchemy.com/v2/1uiSbDzdztbtMS63fthe6Hh_oYKUImtK'],
+      http: process.env.NEXT_PUBLIC_SEPOLIA_RPC_URL ? [process.env.NEXT_PUBLIC_SEPOLIA_RPC_URL] : [...viemSepolia.rpcUrls.default.http],
     }
   },
 });
-
-// Ethereum Mainnet - use viem's built-in chain directly
-// Note: viemMainnet includes default public RPC URLs from Cloudflare, Ankr, etc.
-export const EthereumMainnet = viemMainnet;
 
 /**
  * Lookup helper used by UI/services that only have numeric chainId.
@@ -51,9 +33,7 @@ export const EthereumMainnet = viemMainnet;
  */
 const CHAIN_MAP = new Map<number, Chain>([
   [ViaTestnet.id, ViaTestnet],
-  [ViaMainnet.id, ViaMainnet],
   [EthereumSepolia.id, EthereumSepolia],
-  [EthereumMainnet.id, EthereumMainnet],
 ]);
 
 function getViemChainById(chainId: number): Chain | undefined {

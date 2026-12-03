@@ -26,7 +26,8 @@ export async function requestFaucetFunds(
 
     return response.data;
   } catch (error) {
-    console.error("Faucet request error:", error);
+    // Axios errors carry request body, which holds still-valid proof. Log status and code only.
+    console.error("Faucet request error:", axios.isAxiosError(error) ? { status: error.response?.status, code: error.code } : error);
     
     if (axios.isAxiosError(error)) {
       if (error.response) {

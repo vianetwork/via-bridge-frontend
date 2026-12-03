@@ -33,7 +33,7 @@ cp example.env .env.local
 
 2. Configure your environment variables:
 ```bash
-# Set network (testnet4 for development, mainnet for production)
+# Set network: testnet4 (regtest for local development; Via mainnet is not supported yet)
 NEXT_PUBLIC_NETWORK=testnet4
 ```
 

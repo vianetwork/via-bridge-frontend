@@ -538,12 +538,7 @@ export const useWalletStore = create<WalletState>((set, get) => ({
           }
           try {
             const { request } = await import('sats-connect');
-            const targetName =
-              BRIDGE_CONFIG.defaultNetwork === 'mainnet'
-                ? 'Mainnet'
-                : BRIDGE_CONFIG.defaultNetwork === 'testnet4'
-                  ? 'Testnet4'
-                  : 'Regtest';
+            const targetName = BRIDGE_CONFIG.defaultNetwork === 'testnet4' ? 'Testnet4' : 'Regtest';
 
             const res = (await request('wallet_changeNetwork', {
               name: targetName,
@@ -644,7 +639,7 @@ export const useWalletStore = create<WalletState>((set, get) => ({
      const {wagmiConfig} = await import('@/lib/wagmi/config');
      const {VIA_NETWORK_CONFIG} = await import("@/services/config");
  
-     // Derive the configured chain dynamically (supports ViaTestnet or ViaMainnet)
+     // Derive the configured chain dynamically (ViaTestnet)
      const targetChainId = wagmiConfig.chains[0]?.id;
      if (!targetChainId) throw new Error('No chains configured in wagmiConfig');
  

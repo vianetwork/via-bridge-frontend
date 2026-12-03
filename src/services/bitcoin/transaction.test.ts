@@ -4,9 +4,11 @@ import { hex, base64 } from "@scure/base";
 import { buildTransaction, finalizeTransaction } from "./transaction";
 import { BitcoinNetwork } from "./types";
 
+const feeApi = vi.hoisted(() => ({ halfHourFee: 2 }));
+
 vi.mock("axios", () => ({
   default: {
-    create: () => ({ get: async () => ({ data: { halfHourFee: 2 } }) }),
+    create: () => ({ get: async () => ({ data: { halfHourFee: feeApi.halfHourFee } }) }),
   },
 }));
 
@@ -99,6 +101,21 @@ describe("buildTransaction", () => {
     const rate = Number(fee) / signed.vsize;
     expect(rate).toBeGreaterThanOrEqual(2);
     expect(rate).toBeLessThan(3);
+  });
+
+  it("rounds a fee rate below 1 sat/vB up to 1, never 0", async () => {
+    feeApi.halfHourFee = 0.3;
+    try {
+      const { psbtBase64, fee } = await build();
+      const signed = btc.Transaction.fromPSBT(base64.decode(psbtBase64));
+      signed.sign(PRIVATE_KEY);
+      signed.finalize();
+      const rate = Number(fee) / signed.vsize;
+      expect(rate).toBeGreaterThanOrEqual(1);
+      expect(rate).toBeLessThan(2);
+    } finally {
+      feeApi.halfHourFee = 2;
+    }
   });
 
   it("produces the same PSBT and signed transaction bytes as before", async () => {

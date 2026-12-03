@@ -210,13 +210,7 @@ export default function FaucetInterface() {
           return;
         }
 
-        if (transactionHash.error) {
-          handlePollingTimeout(
-            'Something went wrong. Please check your wallet for balance updates.',
-            'Transaction Check Failed'
-          );
-        }
-
+        // Failed poll is retried: one dropped request must not end tracking of queued payout.
         if (attempts >= maxAttempts) {
           handlePollingTimeout(
             'Transaction not found after 1 minute. Please check your wallet for balance updates.',

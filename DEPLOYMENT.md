@@ -9,19 +9,17 @@ Deploys go to the Buildonvia Cloudflare account, pinned by `account_id` in `wran
 `next build` bakes `NEXT_PUBLIC_*` values into the bundle.
 A production build fails if a required variable is missing.
 `next build` and `scripts/postbuild.mjs` both read shell variables and `.env*` files, the same way.
-Build one bundle per target, for example testnet4 and mainnet, each with its own values.
+Build one bundle per target, each with its own values. Via mainnet is not supported yet: the build fails for `mainnet`.
 
 | Variable | Required | Notes |
 | --- | --- | --- |
-| `NEXT_PUBLIC_NETWORK` | Yes | `testnet4`, `mainnet` or `regtest` |
+| `NEXT_PUBLIC_NETWORK` | Yes | `testnet4` or `regtest` |
 | `NEXT_PUBLIC_API_URL` | Yes | Bridge backend base URL |
 | `NEXT_PUBLIC_WALLETCONNECT_ID` | Yes | Reown project ID |
 | `NEXT_PUBLIC_ENABLE_FAUCET` | No | Faucet is on only when exactly `true`. Otherwise `/faucet` returns 404 |
 | `NEXT_PUBLIC_FEE_ESTIMATION_URL` | No | Defaults to `${NEXT_PUBLIC_API_URL}/fee-estimation` |
 | `NEXT_PUBLIC_SEPOLIA_RPC_URL` | No | Overrides the default Sepolia RPC |
 
-The mainnet bridge address in `src/services/config.ts` is still empty.
-Do not deploy a mainnet build until it is set.
 
 ## Build and preview
 
@@ -45,6 +43,22 @@ npm run deploy    # npm run build, then wrangler deploy
 ```
 
 `npm run deploy` always rebuilds, so a leftover `out/` from a placeholder build never ships. Set the target's variables first.
+Before publishing, `scripts/check-deploy-env.mjs` refuses placeholder or local API URLs, a placeholder WalletConnect ID, and any network except `testnet4`.
+Regtest resolves the testnet4 routes.
+Then `npm run check:hosts` fails if any host in `src` or `out/_headers` no longer resolves in DNS.
+
+### Faucet cutover
+
+This release changes the faucet request between frontend and backend: a JSON body with a required, single-use ALTCHA v3 proof.
+An old page cannot talk to the new backend, and a new page cannot talk to the old one. Roll out in this order:
+
+1. Block `POST /faucet/request-tokens` at the ingress. The backend has no faucet switch, and the frontend flag only hides the page.
+2. Deploy the backend and wait until no old replica serves requests.
+3. Deploy the frontend.
+4. Unblock the route and request faucet funds once on the live site, from a fresh tab.
+5. Pages opened before step 3 get a 400 from the faucet until they reload.
+
+For a rollback, roll back both together, with the route blocked in between.
 
 You must be logged in with `npx wrangler login` as a member of the Buildonvia account.
 Alternatively, connect the repository in the Cloudflare dashboard (Workers Builds).

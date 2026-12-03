@@ -8,7 +8,7 @@ import { getWalletClient } from "@wagmi/core";
 
 import { wagmiConfig } from "@/lib/wagmi/config";
 import { getAddChainParams } from "@/lib/wagmi/chains";
-import { clientToSigner } from "@/hooks/use-ethers-signer";
+import { clientToSigner } from "@/lib/wagmi/client-to-signer";
 import { SUPPORTED_ASSETS } from "@/services/ethereum/config";
 import { useWalletState } from "@/hooks/use-wallet-state";
 import { useWalletStore } from "@/store/wallet-store";

@@ -1,9 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getBitcoinBalance} from "@/services/bitcoin/balance";
 import { getViaBalance} from "@/services/via/balance";
-import { L1_BTC_DECIMALS} from "@/services/constants";
 import { toast } from "sonner";
 import type { TokenInfo } from "@/services/bridge/types";
+import { btcToSats } from "@/utils/token-amount";
 
 interface UseBalanceOptions {
   /** The type of network to fetch balance from */
@@ -68,7 +68,7 @@ export function useBalance({ networkType, address, token} : UseBalanceOptions): 
           // BTC on VIA
           const balanceInBTC = await getViaBalance(address);
           setBalance(balanceInBTC);
-          setRawBalance(BigInt(Math.floor(parseFloat(balanceInBTC) * Math.pow(10, L1_BTC_DECIMALS))));
+          setRawBalance(btcToSats(balanceInBTC));
         } else if (token.contractAddress) {
           // TODO implement getERC20Balance
           console.warn("ERC20 balance fetch not yet implemented");

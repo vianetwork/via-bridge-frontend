@@ -26,6 +26,7 @@ import {
 import ApprovalModal from "@/components/approval-modal";
 import {useDebounce} from "@/hooks/use-debounce";
 import { toL1Amount } from "@/helpers";
+import { btcToSats } from "@/utils/token-amount";
 import {
   FEE_RESERVE_BTC,
   MIN_DEPOSIT_BTC,
@@ -131,7 +132,7 @@ export function BridgeForm({ initialMode = "deposit", className}:  BridgeFormPro
   const minAmountSats = mode === "deposit" ? MIN_DEPOSIT_SATS : MIN_WITHDRAW_SATS;
 
   // calculate net receive in sats
-  const amountInSats = Math.floor(amountNumber * 100_000_000);
+  const amountInSats = Number(btcToSats(amount));
   const netReceive = Math.max(0, amountInSats - (storeFeeEstimation?.fee ?? 0));
 
   // Source wallet validation based on route direction
@@ -255,7 +256,6 @@ export function BridgeForm({ initialMode = "deposit", className}:  BridgeFormPro
     await submit({
       route,
       amount,
-      amountNumber,
       recipientAddress,
       bitcoinAddress,
       bitcoinPublicKey,

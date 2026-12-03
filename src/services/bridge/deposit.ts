@@ -5,15 +5,15 @@ import { buildTransaction, broadcastTransaction, finalizeTransaction } from "../
 import { type UserAddress, BitcoinNetwork } from "../bitcoin/types";
 import { BRIDGE_CONFIG } from "@/services/config";
 import { getTransactionExplorerUrl } from "../bitcoin/transaction";
-import { L1_BTC_DECIMALS } from "../constants";
 import { abortablePromise } from "@/utils/promise";
+import { btcToSats } from "@/utils/token-amount";
 
 // Interface for deposit parameters
 export interface DepositParams {
   bitcoinAddress: string
   bitcoinPublicKey: string
   recipientViaAddress: string
-  amountInBtc: number
+  amountInBtc: string
   network?: BitcoinNetwork
   signal?: AbortSignal
 }
@@ -32,7 +32,9 @@ export async function executeDeposit(params: DepositParams): Promise<DepositResu
 
   const network = params.network || BRIDGE_CONFIG.defaultNetwork;
   const bridgeAddress = BRIDGE_CONFIG.addresses[network];
-  const satsAmount = Math.floor(params.amountInBtc * 10 ** L1_BTC_DECIMALS);
+  const satsAmount = Number(btcToSats(params.amountInBtc));
+  // btcToSats returns 0 for input it cannot parse ("1e-3", "0.001 BTC"); never build a zero-value deposit.
+  if (satsAmount <= 0) throw new Error("Invalid deposit amount");
 
   const utxos = await getUTXOs(params.bitcoinAddress, network);
   checkIfEnoughBalance(utxos, satsAmount);

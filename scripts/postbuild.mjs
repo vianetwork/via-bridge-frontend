@@ -10,6 +10,12 @@ import nextEnv from "@next/env";
 // Load .env files exactly as next build did. Both steps then see one configuration.
 nextEnv.loadEnvConfig(process.cwd(), false);
 
+// chains.ts reads NEXT_PUBLIC_SEPOLIA_RPC_URL at import time. Import it after loading env.
+// Chain pairs match src/lib/wagmi/config.ts: CSP allows exactly RPCs this build calls.
+const { ViaTestnet, EthereumSepolia } = await import("../src/lib/wagmi/chains.ts");
+const BUILD_CHAINS = [ViaTestnet, EthereumSepolia];
+const CHAIN_RPC = BUILD_CHAINS.flatMap((chain) => chain.rpcUrls.default.http);
+
 const OUT = "out";
 // Cloudflare rejects _headers lines longer than this, name and value included.
 const MAX_HEADER_LINE = 2000;
@@ -22,18 +28,13 @@ const WALLETCONNECT_CONNECT = [
   "wss://relay.walletconnect.com", "wss://relay.walletconnect.org",
   "https://pulse.walletconnect.com", "https://pulse.walletconnect.org",
   "https://api.web3modal.com", "https://api.web3modal.org",
-  "https://keys.walletconnect.com", "https://keys.walletconnect.org",
   "https://verify.walletconnect.com", "https://verify.walletconnect.org",
 ];
 const WALLETCONNECT_FRAME = [
   "https://verify.walletconnect.com", "https://verify.walletconnect.org",
   "https://secure.walletconnect.com", "https://secure.walletconnect.org",
 ];
-const APP_CONNECT = [
-  "https://mempool.space", "https://blockstream.info",
-  "https://rpc.testnet.vianetwork.xyz", "https://via.viablockchain.dev",
-  "https://eth-sepolia.g.alchemy.com",
-];
+const APP_CONNECT = ["https://mempool.space", "https://blockstream.info"];
 
 function origin(url) {
   try {
@@ -46,7 +47,7 @@ function origin(url) {
 function connectSources() {
   const fromEnv = ["NEXT_PUBLIC_API_URL", "NEXT_PUBLIC_FEE_ESTIMATION_URL", "NEXT_PUBLIC_SEPOLIA_RPC_URL"]
     .map((name) => origin(process.env[name]));
-  return [...new Set(["'self'", ...APP_CONNECT, ...WALLETCONNECT_CONNECT, ...fromEnv.filter(Boolean)])];
+  return [...new Set(["'self'", ...APP_CONNECT, ...CHAIN_RPC.map(origin), ...WALLETCONNECT_CONNECT, ...fromEnv.filter(Boolean)])];
 }
 
 function inlineScriptHashes(html) {

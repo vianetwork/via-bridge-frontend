@@ -44,3 +44,15 @@ export function parseTokenAmount(value: string, decimals: number): ParsedTokenAm
     return { raw, normalized: "", error: "Invalid amount" };
   }
 }
+
+/**
+ * btcToSats converts BTC decimal string to integer sats without floating-point math.
+ * Float math lost satoshis: parseFloat("0.29") * 1e8 is 28999999.999…, floored to 28999999.
+ * Digits past 8 decimals are cut off. Empty or invalid input gives 0n.
+ */
+export function btcToSats(value: string): bigint {
+  const trimmed = value.trim();
+  if (!/^\d*\.?\d*$/.test(trimmed) || trimmed === "" || trimmed === ".") return 0n;
+  const [whole, fraction = ""] = trimmed.split(".");
+  return parseUnits(`${whole || "0"}.${fraction.slice(0, 8) || "0"}`, 8);
+}

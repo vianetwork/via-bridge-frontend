@@ -5,17 +5,18 @@
   "scripts": {
     "dev": "next dev --turbo",
     "dev:no-turbo": "next dev",
-    "build": "next build && node scripts/postbuild.mjs",
+    "build": "next build && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/postbuild.mjs",
     "lint": "eslint .",
     "lint:fix": "eslint --fix .",
     "test": "vitest run",
     "test:watch": "vitest",
     "preview": "wrangler dev",
-    "deploy": "npm run build && wrangler deploy",
+    "deploy": "npm run build && node scripts/check-deploy-env.mjs && npm run check:hosts && wrangler deploy",
     "konsistent": "konsistent",
     "typecheck": "next typegen && tsc --noEmit",
     "knip": "knip",
-    "postinstall": "node scripts/install-skills.mjs"
+    "postinstall": "node scripts/install-skills.mjs",
+    "check:hosts": "node scripts/check-hosts.mjs"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.3.1",
