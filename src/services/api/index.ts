@@ -1,2 +1,2 @@
-export * from "./fee_estimation";
+export * from "./fee-estimation";
 export * from "./transactions";

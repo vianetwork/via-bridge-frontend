@@ -1,6 +1,7 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
+import unicorn from "eslint-plugin-unicorn";
 
 const eslintConfig = defineConfig([
   ...nextVitals,
@@ -10,6 +11,7 @@ const eslintConfig = defineConfig([
     ".next/**",
     "private_docs/**",
     "out/**",
+    ".wrangler/**",
     "build/**",
     "next-env.d.ts",
     "**/.turbo/**",
@@ -21,6 +23,8 @@ const eslintConfig = defineConfig([
     "**/.env*",
   ]),
   {
+    // eslint-config-next registers these plugins only for its own file types.
+    files: ["src/**/*.{ts,tsx,js,jsx}", "scripts/**/*.mjs"],
     rules: {
       semi: ["error", "always"],
       "semi-style": ["error", "last"],
@@ -29,6 +33,14 @@ const eslintConfig = defineConfig([
       // Warn until those components are refactored. Fixing them changes runtime behaviour.
       "react-hooks/set-state-in-effect": "warn",
       "react-hooks/preserve-manual-memoization": "warn",
+    },
+  },
+  {
+    // Kebab-case is dominant filename style in src. konsistent cannot check filenames.
+    files: ["src/**/*.{ts,tsx}"],
+    plugins: { unicorn },
+    rules: {
+      "unicorn/filename-case": ["error", { case: "kebabCase" }],
     },
   },
 ]);

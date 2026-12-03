@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, forwardRef, useImperativeHandle } from 'react';
-import type { AltchaWidget, AltchaWidgetMethods } from '@/types/altcha';
+import type { AltchaWidgetElement } from 'altcha';
+import type {} from 'altcha/types/react';
 
 interface AltchaWidgetProps {
   challengeUrl?: string;
@@ -27,7 +28,7 @@ const AltchaWidget = forwardRef<AltchaWidgetRef, AltchaWidgetProps>(({
   debug = false,
   test = false
 }, ref) => {
-  const widgetRef = useRef<AltchaWidget & AltchaWidgetMethods & HTMLElement>(null);
+  const widgetRef = useRef<AltchaWidgetElement>(null);
   const [value, setValue] = useState<string | null>(null);
   const [isClient, setIsClient] = useState(false);
   const [isAltchaLoaded, setIsAltchaLoaded] = useState(false);
@@ -55,13 +56,8 @@ const AltchaWidget = forwardRef<AltchaWidgetRef, AltchaWidgetProps>(({
         return value;
       },
       reset: () => {
-        if (widgetRef.current) {
-          const widget = widgetRef.current as any;
-          if (widget.reset) {
-            widget.reset();
-          }
-          setValue(null);
-        }
+        widgetRef.current?.reset();
+        setValue(null);
       }
     };
   }, [value]);
@@ -95,11 +91,11 @@ const AltchaWidget = forwardRef<AltchaWidgetRef, AltchaWidgetProps>(({
 
     if (current) {
       current.addEventListener('statechange', handleStateChange);
-      current.addEventListener('altcha:error', handleError);
-      
+      current.addEventListener('expired', handleError);
+
       return () => {
         current.removeEventListener('statechange', handleStateChange);
-        current.removeEventListener('altcha:error', handleError);
+        current.removeEventListener('expired', handleError);
       };
     }
   }, [isAltchaLoaded, onStateChange, onVerify, onError]);
@@ -118,10 +114,8 @@ const AltchaWidget = forwardRef<AltchaWidgetRef, AltchaWidgetProps>(({
   return (
       <altcha-widget
         ref={widgetRef}
-        challengeurl={challengeUrl}
-        debug={debug}
-        test={test}
-        hidefooter
+        challenge={challengeUrl}
+        configuration={JSON.stringify({ debug, test, hideFooter: true })}
       />
   );
 });

@@ -4,7 +4,7 @@ import WalletSelector, {DetectedWallet} from './selector';
 import {useWalletStore, walletEvents} from '@/store/wallet-store';
 import { WALLET_METADATA_BY_RDNS} from "@/utils/wallet-metadata";
 import {eip6963Store} from "@/utils/eip6963-provider";
-import { connect, switchChain, getAccount } from '@wagmi/core';
+import { connect, switchChain, getConnection } from '@wagmi/core';
 import { wagmiConfig} from "@/lib/wagmi/config";
 import { walletConnectForQR} from "@/lib/wagmi/walletconnect";
 import { isWalletConnectConnector } from "@/lib/wagmi/connector";
@@ -106,11 +106,11 @@ const onSelectWallet = async(rdns: string, detected: boolean) => {
       } catch (err) {
         console.error('switchChain failed for WalletConnect, trying fallback:', err);
         // Fallback for WalletConnect wallets
-        const { addAndSwitchToViaChain } = await import('@/lib/wagmi/addAndSwitchToViaChain');
+        const { addAndSwitchToViaChain } = await import('@/lib/wagmi/add-and-switch-to-via-chain');
           switchedOk = await addAndSwitchToViaChain(activeConnector);
       }
 
-      const account = getAccount(wagmiConfig);
+      const account = getConnection(wagmiConfig);
       const address = account?.address;
       const state = useWalletStore.getState();
       state.setViaAddress(address ?? null);

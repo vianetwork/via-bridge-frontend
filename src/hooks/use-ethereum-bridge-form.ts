@@ -23,7 +23,7 @@ import { isAbortError } from "@/utils/promise";
 
 import type { BridgeMode } from "@/components/bridge/bridge-mode-tabs";
 import type { SupportedAsset } from "@/services/ethereum/config";
-import type { TransactionResult } from "@/hooks/useBridgeSubmit";
+import type { TransactionResult } from "@/hooks/use-bridge-submit";
 
 type EthereumSubmitOperation = "deposit" | "withdraw";
 
@@ -128,7 +128,7 @@ export function useEthereumBridgeForm(): UseEthereumBridgeFormResult {
   const selectedAsset = useMemo(() => SUPPORTED_ASSETS.find((a) => a.symbol === selectedAssetSymbol) || defaultAsset, [defaultAsset, selectedAssetSymbol]);
 
   const currentChainId = useChainId();
-  const { switchChainAsync, isPending } = useSwitchChain();
+  const { mutateAsync: switchChainAsync, isPending } = useSwitchChain();
 
   const addEthereumChainParameter = useMemo(() => getAddChainParams(targetChainId), [targetChainId]);
 

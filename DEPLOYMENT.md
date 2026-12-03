@@ -1,188 +1,79 @@
-# VIA Bridge Frontend - Deployment Guide
+# VIA Bridge Frontend: Deployment Guide
 
-## Production Configuration
+The frontend is a static Next.js export, served by Cloudflare Workers Static Assets.
+No Worker script runs, so requests do not count against Worker request or CPU limits.
+Deploys go to the Buildonvia Cloudflare account, pinned by `account_id` in `wrangler.jsonc`.
 
-### Environment Variables
+## Environment variables
 
-Create a `.env.production` file or set the following environment variables in your deployment platform:
+`next build` bakes `NEXT_PUBLIC_*` values into the bundle.
+A production build fails if a required variable is missing.
+`next build` and `scripts/postbuild.mjs` both read shell variables and `.env*` files, the same way.
+Build one bundle per target, for example testnet4 and mainnet, each with its own values.
 
-```bash
-# Required
-NEXT_PUBLIC_NETWORK=mainnet  # or testnet4 for staging
-NEXT_PUBLIC_API_URL=
-NEXT_PUBLIC_WALLETCONNECT_ID=
+| Variable | Required | Notes |
+| --- | --- | --- |
+| `NEXT_PUBLIC_NETWORK` | Yes | `testnet4`, `mainnet` or `regtest` |
+| `NEXT_PUBLIC_API_URL` | Yes | Bridge backend base URL |
+| `NEXT_PUBLIC_WALLETCONNECT_ID` | Yes | Reown project ID |
+| `NEXT_PUBLIC_ENABLE_FAUCET` | No | Faucet is on only when exactly `true`. Otherwise `/faucet` returns 404 |
+| `NEXT_PUBLIC_FEE_ESTIMATION_URL` | No | Defaults to `${NEXT_PUBLIC_API_URL}/fee-estimation` |
+| `NEXT_PUBLIC_SEPOLIA_RPC_URL` | No | Overrides the default Sepolia RPC |
 
-# Optional - Build optimizations
-BUILD_STANDALONE=true        # For Docker/containerized deployments
-NODE_ENV=production         # Automatically set by most platforms
-```
+The mainnet bridge address in `src/services/config.ts` is still empty.
+Do not deploy a mainnet build until it is set.
 
-### Development vs Production
+## Build and preview
 
-#### Development (Local)
-```bash
-# Use Turbopack for faster development
-npm run dev
-
-# Or disable Turbopack if needed for debugging
-DISABLE_TURBO=true npm run dev:no-turbo
-```
-
-#### Production Build
-```bash
-# Standard build
-npm run build
-npm start
-
-# Standalone build (for Docker)
-BUILD_STANDALONE=true npm run build
-npm start
-```
-
-### Deployment Platforms
-
-#### Vercel (Recommended)
-1. Connect your GitHub repository
-2. Set environment variables in Vercel dashboard:
-   - `NEXT_PUBLIC_NETWORK=mainnet`
-3. Deploy automatically on push to main branch
-
-#### Docker
-```dockerfile
-FROM node:24-alpine AS base
-
-# Install dependencies only when needed
-FROM base AS deps
-WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci
-
-# Rebuild the source code only when needed
-FROM base AS builder
-WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
-COPY . .
-
-ENV NEXT_PUBLIC_NETWORK=mainnet
-ENV BUILD_STANDALONE=true
-
-RUN npm run build
-
-# Production image, copy all the files and run next
-FROM base AS runner
-WORKDIR /app
-
-ENV NODE_ENV=production
-
-RUN addgroup --system --gid 1001 nodejs
-RUN adduser --system --uid 1001 nextjs
-
-COPY --from=builder /app/public ./public
-COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
-
-USER nextjs
-
-EXPOSE 3000
-
-ENV PORT=3000
-ENV HOSTNAME="0.0.0.0"
-
-CMD ["node", "server.js"]
-```
-
-**Build and run with Docker:**
-```bash
-# Build the image
-docker build -t via-bridge-frontend .
-
-# Run the container
-docker run -p 3000:3000 via-bridge-frontend
-```
-
-#### Docker Compose (Recommended for Development)
-
-For easier development and testing, use the included `docker-compose.yml`:
+Use Node.js 26, as pinned in `.nvmrc`.
 
 ```bash
-# Start the application (builds automatically)
-docker-compose up --build
-
-# Run in background
-docker-compose up -d --build
-
-# View logs
-docker-compose logs -f
-
-# Stop the application
-docker-compose down
+npm ci
+npm run build     # next build, then scripts/postbuild.mjs
+npm run preview   # serves out/ locally with wrangler dev
 ```
 
-The docker-compose configuration includes:
-- Development-friendly environment variables (`NODE_ENV=development`, `NEXT_PUBLIC_NETWORK=testnet4`)
-- Volume mounts for live code changes during development
-- Health checks to monitor container status
-- Automatic restart policies
+`scripts/postbuild.mjs` runs after every build. It does two things:
 
-**Production Docker Compose:**
-For production, modify the environment variables in `docker-compose.yml`:
-```yaml
-environment:
-  - NODE_ENV=production
-  - NEXT_PUBLIC_NETWORK=mainnet
-```
+1. Removes the faucet page when `NEXT_PUBLIC_ENABLE_FAUCET` is not `true`.
+2. Writes `out/_headers` with security headers and a hash-based CSP per page.
 
-#### Other Platforms
-- **Netlify**: Use `npm run build` and deploy the `.next` folder
-- **Railway**: Connect repository and set environment variables
+## Deploy
 
-### Security Considerations
-
-Production builds automatically include:
-- CSP headers for XSS protection
-- X-Frame-Options to prevent clickjacking
-- Content type sniffing protection
-- Referrer policy configuration
-
-### Monitoring
-
-Consider adding these monitoring tools:
-- Vercel Analytics (if using Vercel)
-- Sentry for error tracking
-- Web Vitals monitoring
-- Wallet connection analytics
-
-### Troubleshooting
-
-#### Common Issues
-
-1. **Wallet Provider Conflicts**
-   - The app automatically detects and handles multiple wallet providers
-   - Debug logs are only shown in development mode
-
-2. **Network Configuration**
-   - Ensure `NEXT_PUBLIC_NETWORK` matches your target environment
-   - Verify wallet networks match the configured network
-
-3. **Build Failures**
-   - Check that all environment variables are properly set
-   - Ensure Node.js version compatibility (20.9+, Node 24 LTS recommended)
-
-4. **Performance Issues**
-   - Use `BUILD_STANDALONE=true` for containerized deployments
-   - Enable compression at the CDN/proxy level
-   - Monitor Core Web Vitals
-
-#### Debug Mode
-
-To enable debug logging in production (not recommended):
 ```bash
-NODE_ENV=development npm start
+npm run deploy    # npm run build, then wrangler deploy
 ```
 
-### Rollback Strategy
+`npm run deploy` always rebuilds, so a leftover `out/` from a placeholder build never ships. Set the target's variables first.
 
-1. Keep previous builds available
-2. Use feature flags for gradual rollouts
-3. Monitor error rates after deployment
-4. Have database migration rollback plans ready
+You must be logged in with `npx wrangler login` as a member of the Buildonvia account.
+Alternatively, connect the repository in the Cloudflare dashboard (Workers Builds).
+Workers Builds reads the Node version from `.nvmrc`.
+Set the build variables there, per environment.
+
+### Before the first production deploy
+
+1. Deploy to a preview URL with testnet values.
+2. Check direct loads and hard reloads of `/`, `/bitcoin-bridge`, `/ethereum-bridge` and `/wallets`.
+3. Check that an unknown path and a missing `/_next/static/` file return 404.
+4. Test with real wallets: browser extensions, WalletConnect QR and reconnect, the Via chain add and switch, and an Xverse deposit.
+5. Test a returning user who connected under the previous release.
+6. Check the browser console for CSP violations. See below.
+7. Check that the backend allows the preview origin (CORS) and that WalletConnect works there.
+
+## Content Security Policy
+
+The CSP ships as `Content-Security-Policy-Report-Only`.
+Browsers report violations in the console but block nothing.
+Two `unsafe-eval` reports are expected: feature probes in zod and a `globalThis` polyfill. Both fall back without `eval`.
+
+To enforce the CSP, change `CSP_HEADER` in `scripts/postbuild.mjs` to `Content-Security-Policy`.
+Do this only after the wallet checks above show no other violations.
+
+## Rollback
+
+Every deploy creates a Worker version.
+List versions with `npx wrangler versions list` and roll back with `npx wrangler rollback <version-id>`.
+
+During a deploy or rollback, a page that is already open can request scripts from the other version.
+Test one open tab across a deploy and a rollback before using gradual rollouts.
