@@ -29,7 +29,7 @@ export function useEthereumClaim() {
   const ethereumChainId = route.fromNetwork.chainId!;
 
   const currentChainId = useChainId();
-  const { switchChainAsync } = useSwitchChain();
+  const { mutateAsync: switchChainAsync } = useSwitchChain();
   const addEthereumChainParameter = useMemo(() => getAddChainParams(ethereumChainId), [ethereumChainId]);
 
   const ensureOnEthereumNetwork = useCallback(async () => {

@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 import { toL1Amount } from "@/helpers";
 import { FormAmountSlider } from "@/components/form-amount-slider";
 import { MIN_WITHDRAW_BTC, MIN_WITHDRAW_SATS } from "@/services/constants";
-import { useDebounce } from "@/hooks/useDebounce";
+import { useDebounce } from "@/hooks/use-debounce";
 import NetworkRouteBanner from "@/components/ui/network-route-banner";
 import AddressFieldWithWallet from "@/components/address-field-with-wallet";
 import { verifyBitcoinAddress } from "@/utils/address";

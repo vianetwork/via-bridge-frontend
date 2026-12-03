@@ -3,8 +3,8 @@
 import {useState, useMemo, useEffect} from "react";
 import dynamic from "next/dynamic";
 import { cn } from "@/lib/utils";
-import { useBridgeSubmit } from "@/hooks/useBridgeSubmit";
-import { useBalance} from "@/hooks/useBalance";
+import { useBridgeSubmit } from "@/hooks/use-bridge-submit";
+import { useBalance} from "@/hooks/use-balance";
 import { verifyRecipientAddress} from "@/utils/address";
 import { GetCurrentRoute } from "@/services/bridge/routes";
 import { useWalletStore } from "@/store/wallet-store";
@@ -24,7 +24,7 @@ import {
   SourceWalletBanner,
 } from "./index";
 import ApprovalModal from "@/components/approval-modal";
-import {useDebounce} from "@/hooks/useDebounce";
+import {useDebounce} from "@/hooks/use-debounce";
 import { toL1Amount } from "@/helpers";
 import {
   FEE_RESERVE_BTC,

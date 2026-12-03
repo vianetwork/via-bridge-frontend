@@ -562,14 +562,14 @@ export const useWalletStore = create<WalletState>((set, get) => ({
         case Layer.L2:
           if (isMetamaskConnected) {
             const { wagmiConfig } = await import('@/lib/wagmi/config');
-            const { getConnections, getAccount, switchChain, getChainId  } = await import('@wagmi/core');
+            const { getConnections, getConnection, switchChain, getChainId  } = await import('@wagmi/core');
             const { VIA_NETWORK_CONFIG, BRIDGE_CONFIG } = await import("@/services/config");
 
             const targetChainId = wagmiConfig.chains[0]?.id;
             if (!targetChainId) throw new Error('No chains configured in wagmiConfig');
 
             const connections = getConnections(wagmiConfig);
-            const accountConn = getAccount(wagmiConfig);
+            const accountConn = getConnection(wagmiConfig);
             const activeConnector = accountConn?.connector ?? connections[0]?.connector;
 
             let switchOk = true;
@@ -590,7 +590,7 @@ export const useWalletStore = create<WalletState>((set, get) => ({
             } catch (err) {
               console.error('SwitchChain failed, trying fallback:', err);
               // Fallback: use direct EIP-1193 provider methods
-              const { addAndSwitchToViaChain } = await import("@/lib/wagmi/addAndSwitchToViaChain");
+              const { addAndSwitchToViaChain } = await import("@/lib/wagmi/add-and-switch-to-via-chain");
               switchOk = await addAndSwitchToViaChain(activeConnector);
             }
 
@@ -640,7 +640,7 @@ export const useWalletStore = create<WalletState>((set, get) => ({
      const connector = injectedForProvider(providerDetail);
  
     // connect via wagmi core using local config
-     const {connect, switchChain, getAccount, getConnections} = await import('@wagmi/core');
+     const {connect, switchChain, getConnection, getConnections} = await import('@wagmi/core');
      const {wagmiConfig} = await import('@/lib/wagmi/config');
      const {VIA_NETWORK_CONFIG} = await import("@/services/config");
  
@@ -665,15 +665,15 @@ export const useWalletStore = create<WalletState>((set, get) => ({
         });
       } catch (err) {
         console.error('SwitchChain failed for injected provider (add/switch Via), trying fallback:', err);
-        const { addAndSwitchToViaChain } = await import('@/lib/wagmi/addAndSwitchToViaChain');
+        const { addAndSwitchToViaChain } = await import('@/lib/wagmi/add-and-switch-to-via-chain');
         const connections = getConnections(wagmiConfig);
-        const accountConn = getAccount(wagmiConfig);
+        const accountConn = getConnection(wagmiConfig);
         const activeConnector = accountConn?.connector ?? connections[0]?.connector;
         switchOk = await addAndSwitchToViaChain(activeConnector);
       }
 
     // Read the account and sync store
-    const account = getAccount(wagmiConfig);
+    const account = getConnection(wagmiConfig);
     const address = account?.address as string | undefined;
 
     set({

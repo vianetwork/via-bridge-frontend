@@ -1,0 +1,47 @@
+# via-bridge-frontend
+
+Bridge UI for Via: Bitcoin and Ethereum deposits and withdrawals, faucet. Next.js static export hosted on Cloudflare Workers Static Assets.
+
+## Gates
+
+Run before handing work over, in this order, on Node 26 (`.nvmrc`):
+
+```bash
+npm ci
+npm run typecheck
+npm run lint
+npm test
+NEXT_PUBLIC_NETWORK=testnet4 NEXT_PUBLIC_API_URL=https://api.example.invalid \
+  NEXT_PUBLIC_WALLETCONNECT_ID=placeholder npm run build
+```
+
+`npm run build` fails without those variables: `src/lib/env.ts` validates them while prerendering, and the values are baked into the bundle.
+That placeholder build writes `out/`. `npm run deploy` rebuilds before publishing, so it never ships it.
+
+## Static export
+
+Everything runs in the browser. Server features break the export: route handlers reading `Request`, middleware or `proxy.ts`, server actions, `cookies()`, and `headers()`/`redirects()` in `next.config.ts`.
+
+Response headers and the CSP come from `scripts/postbuild.mjs`, which writes `out/_headers` after every build.
+A new external origin (API, RPC, wallet service) belongs in that script's `connect-src` lists. The CSP ships Report-Only: check the browser console for violations after `npm run preview`.
+
+## Audits
+
+`npm run konsistent` (structure conventions in `konsistent.json`) and `npm run knip` (unused files, exports, dependencies) report findings. A finding is a question for the user: fix the code, or change the rule. Edit `konsistent.json` through the `konsistent-config` skill.
+
+## Skills
+
+`npm install` fetches these at their latest version into `.agents/skills` (`scripts/install-skills.mjs`; skipped when `CI` is set):
+
+- `modern-web-guidance`: run first for HTML, CSS and client-side JavaScript work.
+- `konsistent-config`, `konsistent-fix-violations`: for `konsistent.json` and its findings.
+
+## Comments
+
+Check changed comments with `npx github:romanornr/telegrapher#04278769049c4bf019b06bb5e43acd970a64253d comment-style --diff <base>..HEAD`.
+When Jev is signed in (`telegrapher auth`, OpenRouter sign-in saved under `~/.config/telegrapher/`) or `JEV_API_KEY` / `OPENROUTER_API_KEY` is set, this sends the selected comments, file names and nearby code to Jev's model provider.
+For CI and sensitive diffs, add `--local-only`: code checks only, nothing leaves the machine.
+
+## Manual checks
+
+Tests mock wallets. These need a human with real wallets on a testnet preview: browser-extension wallets, WalletConnect QR and reconnect, the Via chain add and switch, an Xverse deposit, and the faucet captcha end to end. `DEPLOYMENT.md` lists the full release checklist.
