@@ -27,9 +27,9 @@ interface ClaimSectionProps {
 export function ClaimSection({ isOpen, onOpenChange, onReadyCountChange }: ClaimSectionProps) {
   const [isAutoSwitching, setIsAutoSwitching] = useState(false);
 
-  const { claim, isClaiming, ensureOnEthereumNetwork } = useEthereumClaim();
+  const { claim, ensureOnEthereumNetwork } = useEthereumClaim();
   const { readyWithdrawals, pendingWithdrawals, readyCount, isChecking } = useEthereumClaimableWithdrawals();
-  const { isCorrectL1Network, isL1Connected, isMetamaskConnected, l1Address, viaAddress } = useWalletState();
+  const { isCorrectL1Network, isMetamaskConnected, viaAddress } = useWalletState();
   const { fetchEthTransactions, checkL1Network } = useWalletStore();
 
   const ethereumChainName = useMemo(() => {
@@ -42,13 +42,19 @@ export function ClaimSection({ isOpen, onOpenChange, onReadyCountChange }: Claim
     onReadyCountChange(readyCount);
   }, [readyCount, onReadyCountChange]);
 
-  const canClaim = isCorrectL1Network && (isL1Connected || (isMetamaskConnected && !!(l1Address || viaAddress)));
+  const canClaim = isCorrectL1Network && isMetamaskConnected && !!viaAddress;
 
   const handleClaim = async (withdrawal: ClaimableWithdrawalDisplay) => {
     try {
       toast.info("Claiming withdrawal...", { description: "Please approve in your wallet." });
       const result = await claim(withdrawal);
-      toast.success("Withdrawal claimed", { description: result.txHash });
+      if (result.claimed) {
+        toast.success("Withdrawal claimed", { description: result.txHash });
+      } else {
+        toast.warning("Claim transaction confirmed, claim not verified", {
+          description: `Transaction ${result.txHash} shows no claim event from the vault. Check it in the explorer before trying again.`,
+        });
+      }
       fetchEthTransactions();
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : "Claim failed";
@@ -151,9 +157,9 @@ export function ClaimSection({ isOpen, onOpenChange, onReadyCountChange }: Claim
           <div className="space-y-3 mt-4">
             {readyWithdrawals.map((withdrawal) => (
               <WithdrawalRow
-                key={withdrawal.nonce}
+                key={withdrawal.key}
                 withdrawal={withdrawal}
-                claiming={isClaiming(withdrawal.nonce)}
+                claiming={withdrawal.status === "claiming"}
                 canClaim={canClaim}
                 onClaim={handleClaim}
               />

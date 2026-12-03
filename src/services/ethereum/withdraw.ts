@@ -7,6 +7,7 @@ import { getEvmTxExplorerUrl } from "@/services/bridge/explorer";
 import {ethers} from "ethers";
 import { abortablePromise } from "@/utils/promise";
 import { toBaseUnits } from "@/utils/token-amount";
+import { prepareWrite } from "@/services/ethereum/preflight";
 
 export interface ExecuteEthereumWithdrawParams {
   asset: SupportedAsset;
@@ -14,6 +15,8 @@ export interface ExecuteEthereumWithdrawParams {
   recipientEthereumAddress: string;
   isYield: boolean;
   signer: ethers.JsonRpcSigner;
+  /** Throws unless wallet connection attempt started with remains active. */
+  assertConnection: () => void;
   signal?: AbortSignal;
 }
 
@@ -28,7 +31,7 @@ export interface ExecuteEthereumWithdrawResult {
  * @throws {Error} If the vault address is missing for the asset
  */
 export async function executeEthereumWithdraw(params: ExecuteEthereumWithdrawParams): Promise<ExecuteEthereumWithdrawResult> {
-  const { asset, amount, recipientEthereumAddress, isYield, signer, signal } = params;
+  const { asset, amount, recipientEthereumAddress, isYield, signer, assertConnection, signal } = params;
 
   const route = GetCurrentRoute("withdraw", "ethereum");
 
@@ -42,9 +45,12 @@ export async function executeEthereumWithdraw(params: ExecuteEthereumWithdrawPar
   const amountBN = toBaseUnits(amount, asset.decimals);
 
   const vault = new ethers.Contract(vaultAddress, VAULT_ABI, signer);
+  const send = await prepareWrite(signer, () => vault.withdraw.populateTransaction(amountBN, recipientEthereumAddress), {
+    network: route.fromNetwork, contracts: [vaultAddress], recipient: recipientEthereumAddress, assertConnection,
+  });
   // abortablePromise only stops waiting: a write already started still reaches the wallet.
   signal?.throwIfAborted();
-  const tx = await abortablePromise(vault.withdraw(amountBN, recipientEthereumAddress), signal);
+  const tx = await abortablePromise(send(), signal);
   await abortablePromise(tx.wait(), signal);
 
   return {

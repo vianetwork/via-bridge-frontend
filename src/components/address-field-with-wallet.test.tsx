@@ -12,11 +12,9 @@ const B = "0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB";
 
 const wallet = {
   isMetamaskConnected: true,
-  isL1Connected: false,
   isCorrectViaNetwork: true,
   isCorrectL1Network: false,
   viaAddress: A as string | null,
-  l1Address: null as string | null,
 };
 vi.mock("@/store/wallet-store", () => ({ useWalletStore: () => wallet }));
 vi.mock("@/components/wallets/evm-wallet-selector-overlay", () => ({ EvmWalletSelectorOverlay: () => <div role="dialog" aria-label="EVM wallets" /> }));

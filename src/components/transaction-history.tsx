@@ -7,6 +7,8 @@ import { Transaction } from "@/store/wallet-store"; // Import Transaction type
 
 const PENDING = { status: "Pending", description: "Transaction in mempool", Icon: Clock, iconClass: "text-gray-400", labelClass: "text-gray-400" };
 const PROCESSED = { status: "Processed", description: "Transaction completed successfully", Icon: CheckCircle, iconClass: "text-green-500", labelClass: "text-green-400" };
+// Relay event cannot show whether receiver has claimed since.
+const RELAYED = { status: "Relayed", description: "Relayed, claim not verified", Icon: Clock, iconClass: "text-purple-500", labelClass: "text-purple-400" };
 
 const STATUS_LEGEND = [
   {
@@ -25,6 +27,7 @@ const STATUS_LEGEND = [
       { status: "CommittedToL1", description: "Committed to L1 blockchain", Icon: Clock, iconClass: "text-yellow-500", labelClass: "text-yellow-400" },
       { status: "ProvedOnL1", description: "Proof verified on L1", Icon: Clock, iconClass: "text-orange-500", labelClass: "text-orange-400" },
       { status: "ExecutedOnL1", description: "Executed on L1 blockchain", Icon: Clock, iconClass: "text-purple-500", labelClass: "text-purple-400" },
+      RELAYED,
       PROCESSED,
     ],
   },
@@ -99,6 +102,7 @@ export function TransactionHistory({ isLoading = false, onRefresh, transactions,
                       {tx.status === 'CommittedToL1' && <Clock className="h-4 w-4 text-yellow-500" />}
                       {tx.status === 'ProvedOnL1' && <Clock className="h-4 w-4 text-orange-500" />}
                       {tx.status === 'ExecutedOnL1' && <Clock className="h-4 w-4 text-purple-500" />}
+                      {tx.status === 'Relayed' && <RELAYED.Icon aria-hidden="true" className={`h-4 w-4 ${RELAYED.iconClass}`} />}
                       {tx.status === 'InProgress' && <Clock className="h-4 w-4 text-amber-500" />}
                       {tx.status === 'Pending' && <Clock className="h-4 w-4 text-gray-400" />}
                       {tx.status === 'Processed' && <CheckCircle className="h-4 w-4 text-green-500" />}
@@ -109,6 +113,7 @@ export function TransactionHistory({ isLoading = false, onRefresh, transactions,
                         {formatDistanceToNow(tx.timestamp, { addSuffix: true })}
                       </span>
                     </div>
+                    {tx.status === 'Relayed' && <p className={`text-xs ${RELAYED.labelClass}`}>{RELAYED.description}</p>}
                     {/* L1/L2 Explorer Links */}
                     <div className="flex items-center gap-3 mt-2">
                       {tx.l1ExplorerUrl && (

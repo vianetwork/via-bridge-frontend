@@ -3,7 +3,7 @@ import {BRIDGE_CONFIG, Layer} from '@/services/config';
 import { createEvent } from "@/utils/events";
 import { getPreferredWeb3ProviderAsync } from "@/utils/ethereum-provider";
 import { WalletNotFoundError } from "@/utils/wallet-errors";
-import { fetchUserTransactions, mapApiTransactionsToAppFormat, fetchEthUserTransactions, mapEthApiTransactionsToAppFormat, fetchFeeEstimation, fetchDepositFeeEstimation } from "@/services/api";
+import { fetchUserTransactions, mapApiTransactionsToAppFormat, fetchEthUserTransactions, mapEthApiTransactionsToAppFormat } from "@/services/api";
 import { maskAddress } from "@/utils";
 import { resolveDisplayName, resolveIcon } from '@/utils/wallet-metadata';
 import {injectedForProvider} from "@/lib/wagmi/connector";
@@ -14,11 +14,7 @@ import { GetCurrentRoute } from '@/services/bridge/routes';
 export const walletEvents = {
   metamaskConnected: createEvent<void>('metamask-connected'),
   xverseConnected: createEvent<void>('xverse-connected'),
-  metamaskDisconnected: createEvent<void>('metamask-disconnected'),
-  xverseDisconnected: createEvent<void>('xverse-disconnected'),
   networkChanged: createEvent<void>('network-changed'),
-  walletChanged: createEvent<string>('wallet-changed'),
-  walletRefreshed: createEvent<void>('wallet-refreshed'),
 };
 
 export type TransactionStatus =
@@ -28,6 +24,7 @@ export type TransactionStatus =
   'CommittedToL1' |
   'ProvedOnL1' |
   'ExecutedOnL1' |
+  'Relayed' |
   'Processed' |
   'Failed'
 
@@ -47,11 +44,6 @@ export interface Transaction {
   withdrawalRecipient?: string; // L1 recipient address for claiming
   withdrawalL1Vault?: string; // L1 vault address for claiming
   withdrawalPayloadHash?: string; // payload hash for checking readiness via MessageManager
-  isPendingClaim?: boolean; // true if withdrawal is ready to claim on L1
-}
-
-interface FeeEstimation {
-  fee: number;
 }
 
 // LocalStorage utility functions
@@ -113,61 +105,38 @@ interface WalletState {
   bitcoinAddress: string | null;
   bitcoinPublicKey: string | null;
   viaAddress: string | null;
-  chainId: string | null;
-  l1Address: string | null;
   isXverseConnected: boolean;
   isMetamaskConnected: boolean;
-  isL1Connected: boolean;
   isCorrectBitcoinNetwork: boolean;
   isCorrectViaNetwork: boolean;
   isCorrectL1Network: boolean;
   btcTransactions: Transaction[];
   ethTransactions: Transaction[];
-  transactions: Transaction[]; // Deprecated? Kept for compatibility if needed, or we can just remove it.
   isLoadingTransactions: boolean;
-  isLoadingFeeEstimation: boolean;
   localTransactions: Transaction[];
-  feeEstimation: FeeEstimation | null;
 
   // Multi wallet support
   availableWallets: Array<{ name: string, rdns: string, icon?: string }>;
   selectedWallet: string | null; // rdns of selected wallet
 
   // Actions
-  setBitcoinAddress: (address: string | null) => void;
-  setBitcoinPublicKey: (publicKey: string | null) => void;
   setViaAddress: (address: string | null) => void;
-  setL1Address: (address: string | null) => void;
-  setChainId: (chainId: string | null) => void;
-  setIsXverseConnected: (connected: boolean) => void;
   setIsMetamaskConnected: (connected: boolean) => void;
-  setIsL1Connected: (connected: boolean) => void;
-  setIsCorrectBitcoinNetwork: (correct: boolean) => void;
   setIsCorrectViaNetwork: (correct: boolean) => void;
-  addTransaction: (tx: Omit<Transaction, 'id' | 'timestamp'>) => void;
-  updateTransactionStatus: (txHash: string, status: Transaction['status']) => void;
-  clearTransactions: () => void;
   fetchTransactions: () => Promise<void>; // Deprecated or wrapper
   fetchBtcTransactions: () => Promise<void>;
   fetchEthTransactions: () => Promise<void>;
 
-  fetchFeeEstimation: (amount: number) => Promise<void>;
-  fetchDepositFeeEstimation(amount: number): Promise<void>;
-  resetFeeEstimation: () => void;
   addLocalTransaction: (tx: Omit<Transaction, 'id' | 'timestamp'>) => void;
-  removeLocalTransaction: (txHash: string) => void;
   mergeTransactions: (apiTransactions: Transaction[], type?: 'BTC' | 'ETH') => Transaction[];
   loadLocalTransactions: () => void;
-  clearLocalTransactions: () => void;
 
-  setAvailableWallets: (wallets: Array<{ name: string, rdns: string, icon?: string }>) => void;
   setSelectedWallet: (rdns: string) => void;
 
   // Wallet operations
   connectXverse: () => Promise<boolean>;
-  connectMetamask: () => Promise<boolean>;
-  connectL1Wallet: () => Promise<boolean>;
   disconnectXverse: () => void;
+  resetXverse: () => void;
   disconnectMetamask: () => void;
   switchNetwork: (layer: Layer) => Promise<boolean | void>;
   connectWallet: (rdns: string) => Promise<boolean>;
@@ -179,84 +148,44 @@ interface WalletState {
   checkL1Network: () => Promise<void>;
 }
 
+// Connect and disconnect start new wallet session.
+// Checks await wallet RPCs. Check that awaited across session change commits nothing: its answer is about old wallet.
+let xverseSession = 0;
+let evmSession = 0;
+
+function sessionCommit(set: (state: Partial<WalletState>) => void, current: () => number) {
+  const session = current();
+  return (state: Partial<WalletState>) => {
+    if (session === current()) set(state);
+  };
+}
+
 export const useWalletStore = create<WalletState>((set, get) => ({
   // State
   bitcoinAddress: null,
   bitcoinPublicKey: null,
   viaAddress: null,
-  chainId: null,
-  l1Address: null,
   isXverseConnected: false,
   isMetamaskConnected: false,
-  isL1Connected: false,
   isCorrectBitcoinNetwork: false,
   isCorrectViaNetwork: false,
   isCorrectL1Network: false,
   btcTransactions: [],
   ethTransactions: [],
-  transactions: [],
   isLoadingTransactions: false,
-  isLoadingFeeEstimation: false,
   localTransactions: [],
-  feeEstimation: null,
 
   availableWallets: [],
   selectedWallet: null,
 
   // Setters
-  setBitcoinAddress: (address) => set({ bitcoinAddress: address }),
-  setBitcoinPublicKey: (publicKey) => set({ bitcoinPublicKey: publicKey }),
   setViaAddress: (address) => set({ viaAddress: address }),
-  setL1Address: (address) => set({ l1Address: address }),
-  setIsXverseConnected: (connected) => set({ isXverseConnected: connected }),
   setIsMetamaskConnected: (connected) => set({ isMetamaskConnected: connected }),
-  setIsL1Connected: (connected) => set({ isL1Connected: connected }),
-  setIsCorrectBitcoinNetwork: (correct) => set({ isCorrectBitcoinNetwork: correct }),
   setIsCorrectViaNetwork: (correct) => set({ isCorrectViaNetwork: correct }),
 
-
-  setChainId: (chainId) => set({ chainId }),
-
-  setAvailableWallets: (wallets) => set({ availableWallets: wallets }),
   setSelectedWallet: (rdns) => {
-    const prev = get().selectedWallet;
-    if (prev !== rdns) {
-      set({ selectedWallet: rdns });
-      // Notify services that the active EVM wallet changed
-      walletEvents.walletChanged.emit(rdns);
-    }
+    if (get().selectedWallet !== rdns) set({ selectedWallet: rdns });
   },
-  addTransaction: (tx) => {
-    const newTx = {
-      ...tx,
-      id: tx.txHash,
-      timestamp: Date.now(),
-    };
-
-    set(state => {
-      const isBTC = tx.symbol === 'BTC';
-      return {
-        transactions: [newTx, ...state.transactions], // Legacy
-        btcTransactions: isBTC ? [newTx, ...state.btcTransactions] : state.btcTransactions,
-        ethTransactions: !isBTC ? [newTx, ...state.ethTransactions] : state.ethTransactions,
-      };
-    });
-  },
-
-  updateTransactionStatus: (txHash, status) => set(state => ({
-    transactions: state.transactions.map(tx =>
-      tx.txHash === txHash ? { ...tx, status } : tx
-    ),
-    btcTransactions: state.btcTransactions.map(tx =>
-      tx.txHash === txHash ? { ...tx, status } : tx
-    ),
-    ethTransactions: state.ethTransactions.map(tx =>
-      tx.txHash === txHash ? { ...tx, status } : tx
-    )
-  })),
-
-  clearTransactions: () => set({ transactions: [], btcTransactions: [], ethTransactions: [] }),
-
   // Enhanced local transaction methods with localStorage
   addLocalTransaction: (tx) => {
     const newTransaction: Transaction = {
@@ -282,27 +211,9 @@ export const useWalletStore = create<WalletState>((set, get) => ({
     });
   },
 
-  removeLocalTransaction: (txHash) => {
-    set(state => {
-      const updatedLocalTransactions = state.localTransactions.filter(tx => tx.txHash !== txHash);
-
-      // Update localStorage
-      saveLocalTransactionsToStorage(updatedLocalTransactions);
-
-      return {
-        localTransactions: updatedLocalTransactions
-      };
-    });
-  },
-
   loadLocalTransactions: () => {
     const localTransactions = loadLocalTransactionsFromStorage();
     set({ localTransactions });
-  },
-
-  clearLocalTransactions: () => {
-    set({ localTransactions: [] });
-    saveLocalTransactionsToStorage([]);
   },
 
   mergeTransactions: (apiTransactions, type) => {
@@ -324,54 +235,6 @@ export const useWalletStore = create<WalletState>((set, get) => ({
     const filtered = filterByBridgeType(merged, type);
     
     return filtered.sort((a, b) => b.timestamp - a.timestamp);
-  },
-
-  fetchFeeEstimation: async (amount: number) => {
-    if (amount == 0) {
-      return;
-    }
-
-    try {
-      set({ isLoadingFeeEstimation: true });
-      const fee = await fetchFeeEstimation(amount);
-      set(() => ({
-        feeEstimation: {
-          fee
-        }
-      }));
-    } catch (error) {
-      console.error(error);
-    } finally {
-      set({ isLoadingFeeEstimation: false });
-    }
-
-  },
-
-  fetchDepositFeeEstimation: async (amount: number) => {
-    if (amount == 0) return;
-
-    // latest-wins gating
-    // increment a local request counter and only commit if still the latest
-    const g = get() as any;
-    g.__depReqId = (g.__depReqId || 0) + 1;
-    const reqId = g.__depReqId;
-
-    try {
-      set({ isLoadingFeeEstimation: true });
-      const fee = await fetchDepositFeeEstimation(amount);
-      // only commit if this is the latest request
-      if ((get() as any).__depReqId === reqId) {
-        set(() => ({ feeEstimation: { fee } }));
-      }
-    } catch (error) {
-      console.error(error);
-    } finally {
-      set({ isLoadingFeeEstimation: false });
-    }
-  },
-
-  resetFeeEstimation: () => {
-    set({ feeEstimation: null, isLoadingFeeEstimation: false });
   },
 
   // Deprecated parent fetcher
@@ -410,20 +273,16 @@ export const useWalletStore = create<WalletState>((set, get) => ({
   },
 
   fetchEthTransactions: async () => {
-    const { l1Address, viaAddress } = get();
-    
-    // If we have viaAddress but no l1Address, use viaAddress for both (same wallet, different networks)
-    const effectiveL1Address = l1Address || viaAddress;
-    const effectiveL2Address = viaAddress || l1Address;
-    
-    if (!effectiveL1Address || !effectiveL2Address) {
+    // One EVM account serves both networks: L2 address is also L1 address.
+    const { viaAddress } = get();
+    if (!viaAddress) {
       set({ ethTransactions: [] });
       return;
     }
 
     try {
       set({ isLoadingTransactions: true });
-      const apiTransactions = await fetchEthUserTransactions(effectiveL1Address, effectiveL2Address);
+      const apiTransactions = await fetchEthUserTransactions(viaAddress, viaAddress);
       const formattedTransactions = mapEthApiTransactionsToAppFormat(apiTransactions);
 
       const merged = get().mergeTransactions(formattedTransactions, 'ETH');
@@ -464,6 +323,7 @@ export const useWalletStore = create<WalletState>((set, get) => ({
         throw new Error("No addresses returned from wallet");
       }
 
+      xverseSession++;
       set({
         bitcoinAddress: addresses[0].address,
         bitcoinPublicKey: addresses[0].publicKey,
@@ -485,14 +345,6 @@ export const useWalletStore = create<WalletState>((set, get) => ({
     }
   },
 
-  connectMetamask: async () => {
-    const rdns = get().selectedWallet;
-    if (!rdns) {
-      throw new Error("No wallet selected. Open the wallet selector to pick a wallet");
-    }
-    return get().connectWallet(rdns);
-  },
-
   disconnectXverse: async () => {
     try {
       const { request } = await import("sats-connect");
@@ -500,26 +352,30 @@ export const useWalletStore = create<WalletState>((set, get) => ({
     } catch (error) {
       console.error("Xverse disconnect error:", error);
     } finally {
-      set({
-        bitcoinAddress: null,
-        bitcoinPublicKey: null,
-        isXverseConnected: false,
-        isCorrectBitcoinNetwork: false
-      });
-      walletEvents.xverseDisconnected.emit();
+      get().resetXverse();
     }
+  },
+
+  resetXverse: () => {
+    xverseSession++;
+    set({
+      bitcoinAddress: null,
+      bitcoinPublicKey: null,
+      isXverseConnected: false,
+      isCorrectBitcoinNetwork: false
+    });
   },
 
   disconnectMetamask: () => {
     // Clean up the accountsChanged listener
     cleanupAccountsChangedListener();
 
+    evmSession++;
     set({
       viaAddress: null,
       isMetamaskConnected: false,
       isCorrectViaNetwork: false
     });
-    walletEvents.metamaskDisconnected.emit();
   },
 
   switchNetwork: async (layer: Layer) => {
@@ -667,6 +523,7 @@ export const useWalletStore = create<WalletState>((set, get) => ({
     const account = getConnection(wagmiConfig);
     const address = account?.address as string | undefined;
 
+    evmSession++;
     set({
       viaAddress: address ?? null,
       isMetamaskConnected: !!address,
@@ -680,13 +537,7 @@ export const useWalletStore = create<WalletState>((set, get) => ({
     setupAccountsChangedListener(providerDetail.provider, providerDetail.info.name, (newAddress) => {
       const state = useWalletStore.getState();
       state.setViaAddress(newAddress);
-      if (!newAddress) {
-        // user disconnected all accounts
-        state.setIsMetamaskConnected(false);
-        walletEvents.metamaskDisconnected.emit();
-      } else {
-        state.setIsMetamaskConnected(true);
-      }
+      state.setIsMetamaskConnected(!!newAddress);
     });
 
     console.log(`Wallet ${providerDetail.info.name} connected address`, maskAddress(address || ''));
@@ -725,7 +576,6 @@ export const useWalletStore = create<WalletState>((set, get) => ({
 
           set({ availableWallets: wallets });
           console.log(`✅ Found ${wallets.length} available wallets:`, wallets);
-          walletEvents.walletRefreshed.emit();
         })
         .catch((error: any) => {
           console.error("Error refreshing available wallets:", error);
@@ -741,12 +591,13 @@ export const useWalletStore = create<WalletState>((set, get) => ({
 
   // Helper methods
   checkXverseConnection: async () => {
+    const commit = sessionCommit(set, () => xverseSession);
     try {
       const { request, AddressPurpose } = await import("sats-connect");
 
       const res = await request('wallet_getNetwork', null) as any;
       if (res?.status !== "success") {
-        set({ isXverseConnected: false });
+        commit({ isXverseConnected: false });
         return;
       }
 
@@ -762,7 +613,7 @@ export const useWalletStore = create<WalletState>((set, get) => ({
       const connectedNetwork = normalize(res.result?.bitcoin?.name);
       const isCorrect = normalize(expectedNetwork) === connectedNetwork;
 
-      set({ isCorrectBitcoinNetwork: isCorrect });
+      commit({ isCorrectBitcoinNetwork: isCorrect });
 
       const response = await request("getAddresses", {
         purposes: [AddressPurpose.Payment],
@@ -774,7 +625,7 @@ export const useWalletStore = create<WalletState>((set, get) => ({
         );
 
         if (connectedPaymentAddress) {
-          set({
+          commit({
             bitcoinAddress: connectedPaymentAddress.address,
             bitcoinPublicKey: connectedPaymentAddress.publicKey,
             isXverseConnected: true
@@ -787,11 +638,12 @@ export const useWalletStore = create<WalletState>((set, get) => ({
     } catch (error) {
       console.log(`Error to check Xverse connection ${error}`);
       // Silently handle error - wallet is not connected
-      set({ isXverseConnected: false });
+      commit({ isXverseConnected: false });
     }
   },
 
   checkMetamaskNetwork: async () => {
+    const commit = sessionCommit(set, () => evmSession);
     try {
       const bestProvider = await getPreferredWeb3ProviderAsync();
       if (!bestProvider) {
@@ -804,7 +656,7 @@ export const useWalletStore = create<WalletState>((set, get) => ({
       const chainId = await bestProvider.provider.request({ method: 'eth_chainId' }) as string;
       const isCorrect = chainId === expectedChainId;
 
-      set({ isCorrectViaNetwork: isCorrect, chainId: chainId });
+      commit({ isCorrectViaNetwork: isCorrect });
 
       // AUTO-SWITCH REMOVED: Do not force switch here. Let the UI handle "Wrong Network" state.
     } catch (error) {
@@ -813,6 +665,7 @@ export const useWalletStore = create<WalletState>((set, get) => ({
   },
 
   checkL1Network: async () => {
+    const commit = sessionCommit(set, () => evmSession);
     try {
       const bestProvider = await getPreferredWeb3ProviderAsync();
       if (!bestProvider) return;
@@ -820,80 +673,16 @@ export const useWalletStore = create<WalletState>((set, get) => ({
       const route = GetCurrentRoute('deposit', 'ethereum');
       const expectedChainIdNum = route.fromNetwork.chainId;
       if (!expectedChainIdNum) {
-        set({ isCorrectL1Network: false });
+        commit({ isCorrectL1Network: false });
         return;
       }
       const expectedChainId = `0x${expectedChainIdNum.toString(16)}`;
       const chainId = await bestProvider.provider.request({ method: 'eth_chainId' }) as string;
       const isCorrect = chainId.toLowerCase() === expectedChainId.toLowerCase();
 
-      set({ isCorrectL1Network: isCorrect, chainId: chainId });
+      commit({ isCorrectL1Network: isCorrect });
     } catch (error) {
       console.error("Error checking L1 network:", error);
     }
   },
-
-  connectL1Wallet: async () => {
-    try {
-      const { isMetamaskConnected, viaAddress } = get();
-      
-      // If already connected to MetaMask, use existing connection
-      if (isMetamaskConnected && viaAddress) {
-        console.log("🔹 Wallet already connected, switching to Sepolia...");
-        set({
-          l1Address: viaAddress,
-          isL1Connected: true
-        });
-      } else {
-        console.log("🔹 Connecting L1 wallet and switching to Sepolia...");
-        const bestProvider = await getPreferredWeb3ProviderAsync();
-        if (!bestProvider) throw new Error("No wallet found");
-
-        // Step 1: Request account connection
-        const accounts = await bestProvider.provider.request({
-          method: "eth_requestAccounts",
-        }) as string[];
-
-        if (!accounts || accounts.length === 0) {
-          throw new Error("No accounts returned from wallet");
-        }
-
-        const address = accounts[0];
-        set({
-          l1Address: address,
-          isL1Connected: true
-        });
-      }
-
-      // Switch to Ethereum L1 via wagmi core (keeps wagmi state in sync)
-      try {
-        const route = GetCurrentRoute('deposit', 'ethereum');
-        const chainId = route.fromNetwork.chainId;
-        if (!chainId) throw new Error('Missing Ethereum chainId for current route');
-
-        const { switchChain } = await import('@wagmi/core');
-        const { wagmiConfig } = await import('@/lib/wagmi/config');
-        await switchChain(wagmiConfig, { chainId });
-
-        set({ isCorrectL1Network: true });
-        walletEvents.networkChanged.emit();
-      } catch (err) {
-        console.warn('Ethereum L1 switch failed:', err);
-        await get().checkL1Network();
-      }
-
-      // Load local transactions after connecting
-      get().loadLocalTransactions();
-
-      return true;
-    } catch (error: any) {
-      console.error("L1 Connect error:", error);
-      const USER_REJECTION_ERROR_CODE = 4001;
-      if (error.code === USER_REJECTION_ERROR_CODE) {
-        console.log("Connection rejected by user");
-        return false;
-      }
-      throw error;
-    }
-  }
 }));

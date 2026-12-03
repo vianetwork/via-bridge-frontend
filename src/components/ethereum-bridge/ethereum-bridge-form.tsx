@@ -37,13 +37,13 @@ export function EthereumBridgeForm() {
   const [showTransactions, setShowTransactions] = useState(false);
   const [showEvmWalletSelector, setShowEvmWalletSelector] = useState(false);
 
-  const { isMetamaskConnected, isCorrectL1Network, isCorrectViaNetwork, l1Address, viaAddress } = useWalletState();
+  const { isMetamaskConnected, isCorrectL1Network, isCorrectViaNetwork, viaAddress } = useWalletState();
   const walletName = getWalletMetadataByRdns(selectedWallet ?? undefined)?.name ?? "Wallet";
 
   // Derive whether the source wallet is connected and on the correct source chain for the current mode.
   // e.g. { isConnected: true, isCorrectNetwork: true, isReady: true, networkLabel: "Sepolia" }
   const sourceWalletStatus = useMemo(() => {
-    const isConnected = isMetamaskConnected && !!(l1Address || viaAddress);
+    const isConnected = isMetamaskConnected && !!viaAddress;
     const isCorrectNetwork = form.mode === "deposit" ? isCorrectL1Network : isCorrectViaNetwork;
     return {
       isConnected,
@@ -51,7 +51,7 @@ export function EthereumBridgeForm() {
       isReady: isConnected && isCorrectNetwork,
       networkLabel: form.route.fromNetwork.displayName
     };
-  }, [isMetamaskConnected, isCorrectL1Network, isCorrectViaNetwork, l1Address, viaAddress, form.mode, form.route.fromNetwork.displayName]);
+  }, [isMetamaskConnected, isCorrectL1Network, isCorrectViaNetwork, viaAddress, form.mode, form.route.fromNetwork.displayName]);
 
   // Vault exchange rate for display (kept in UI layer).
   // e.g. "1 USDC = 1.0234 vUSDC" | "1 vUSDC = 0.9771 USDC" | null

@@ -9,6 +9,7 @@ import { GetCurrentRoute } from "@/services/bridge/routes";
 import { getEvmTxExplorerUrl } from "@/services/bridge/explorer";
 import { abortablePromise } from "@/utils/promise";
 import { toBaseUnits } from "@/utils/token-amount";
+import { prepareWrite } from "@/services/ethereum/preflight";
 
 /** Input payload for an Ethereum to VIA deposit. */
 export interface ExecuteEthereumDepositParams {
@@ -17,6 +18,8 @@ export interface ExecuteEthereumDepositParams {
   recipientViaAddress: string;
   isYield: boolean;
   signer: ethers.JsonRpcSigner;
+  /** Throws unless wallet connection attempt started with remains active. */
+  assertConnection: () => void;
   signal?: AbortSignal;
 }
 
@@ -35,7 +38,7 @@ export interface ExecuteEthereumDepositResponse {
  * @throws {Error} If the asset is unsupported (missing token or vault address)
  */
 export async function executeEthereumDeposit(params: ExecuteEthereumDepositParams): Promise<ExecuteEthereumDepositResponse> {
-  const { asset, amount, recipientViaAddress, isYield, signer, signal } = params;
+  const { asset, amount, recipientViaAddress, isYield, signer, assertConnection, signal } = params;
 
   const route = GetCurrentRoute("deposit", "ethereum");
 
@@ -53,17 +56,32 @@ export async function executeEthereumDeposit(params: ExecuteEthereumDepositParam
   const userAddress = await signer.getAddress();
   const allowance = await tokenRead.allowance(userAddress, vaultAddress);
 
+  const depositPreflight = { network: route.fromNetwork, contracts: [vaultAddress], recipient: recipientViaAddress, assertConnection };
+  const vault = new ethers.Contract(vaultAddress, VAULT_ABI, signer);
+  const depositRequest = () => vault.depositWithBridge.populateTransaction(amountBN, recipientViaAddress);
+
   // Approve only when the current allowance is insufficient.
   // abortablePromise only stops waiting: a write already started still reaches the wallet. Check before each one.
+  let approvalHash: string | undefined;
   if (allowance < amountBN) {
+    // Vault checked too: deposit that cannot happen never gets approval.
+    const sendApproval = await prepareWrite(signer, () => tokenRead.approve.populateTransaction(vaultAddress, amountBN), { ...depositPreflight, contracts: [tokenAddress, vaultAddress] });
     signal?.throwIfAborted();
-    const approveTx = await abortablePromise(tokenRead.approve(vaultAddress, amountBN), signal);
+    const approveTx = await abortablePromise(sendApproval(), signal);
     await abortablePromise(approveTx.wait(), signal);
+    approvalHash = approveTx.hash;
   }
 
-  const vault = new ethers.Contract(vaultAddress, VAULT_ABI, signer);
-  signal?.throwIfAborted();
-  const tx = await abortablePromise(vault.depositWithBridge(amountBN, recipientViaAddress), signal);
+  let tx: ethers.TransactionResponse;
+  try {
+    const sendDeposit = await prepareWrite(signer, depositRequest, depositPreflight);
+    signal?.throwIfAborted();
+    tx = await abortablePromise(sendDeposit(), signal);
+  } catch (error) {
+    if (!approvalHash) throw error;
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`Approval ${approvalHash} is confirmed, but the deposit was not sent: ${reason}`, { cause: error });
+  }
   await abortablePromise(tx.wait(), signal);
 
   return {

@@ -6,11 +6,10 @@ import { useWalletState } from "@/hooks/use-wallet-state";
 import { Button } from "@/components/ui/button";
 import { LogOut, AlertCircle, Menu, Droplet, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Layer } from "@/services/config";
 import { getPreferredWeb3ProviderAsync } from "@/utils/ethereum-provider";
-import { useMobile } from "@/hooks/use-mobile";
-import { WalletConnectButton as EVMSelectorButton } from "@/components/wallets/connect-button";
+import { EvmWalletSelectorOverlay } from "@/components/wallets/evm-wallet-selector-overlay";
 import { env } from "@/lib/env";
 import {
   DropdownMenu,
@@ -28,15 +27,25 @@ function evmNetworkLabel(isOnSepolia: boolean, isOnVia: boolean): string {
   return "EVM";
 }
 
+function EvmNetworkStatus({ isOnSepolia, isOnVia, address }: { isOnSepolia: boolean; isOnVia: boolean; address: string | null }) {
+  return (
+    <>
+      <div className={`w-2 h-2 ${isOnSepolia || isOnVia ? 'bg-green-500' : 'bg-amber-500'} rounded-full`}></div>
+      <span>{evmNetworkLabel(isOnSepolia, isOnVia)}: {address?.slice(0, 6)}...{address?.slice(-4)}</span>
+    </>
+  );
+}
+
+// Tailwind md breakpoint, where menu triggers swap. In rem like emitted CSS: px drifts from it under larger browser font.
+const DESKTOP_QUERY = "(min-width: 48rem)";
+
 export default function Header() {
-  const { isMobile, mounted } = useMobile();
   const enableFaucet = env().NEXT_PUBLIC_ENABLE_FAUCET;
   const {
     isXverseConnected,
     isMetamaskConnected,
     bitcoinAddress,
     viaAddress,
-    l1Address,
     disconnectXverse,
     disconnectMetamask,
     connectXverse,
@@ -47,7 +56,22 @@ export default function Header() {
   } = useWalletState();
 
   const [isConnectingXverse, setIsConnectingXverse] = useState(false);
-  // const [isConnectingMetaMask, setIsConnectingMetaMask] = useState(false);
+  // One selector for both layouts: per-layout copies mean two dialog and discovery owners.
+  const [showEvmSelector, setShowEvmSelector] = useState(false);
+  if (showEvmSelector && isMetamaskConnected) setShowEvmSelector(false);
+  // Radix portals open menu outside its CSS-hidden trigger and keeps body pointer-events off.
+  // Close menu whose trigger disappears, or other layout's controls stay unclickable.
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [bridgeMenuOpen, setBridgeMenuOpen] = useState(false);
+  useEffect(() => {
+    const desktop = window.matchMedia(DESKTOP_QUERY);
+    const closeHiddenMenu = () => {
+      if (desktop.matches) setMobileMenuOpen(false);
+      else setBridgeMenuOpen(false);
+    };
+    desktop.addEventListener("change", closeHiddenMenu);
+    return () => desktop.removeEventListener("change", closeHiddenMenu);
+  }, []);
 
   const handleConnectXverse = async () => {
     try {
@@ -70,32 +94,6 @@ export default function Header() {
       setIsConnectingXverse(false);
     }
   };
-
-  // const handleConnectMetamask = async () => {
-  //   try {
-  //     setIsConnectingMetaMask(true);
-  //     const connected = await connectMetamask();
-  //     if (connected) {
-  //       const best = await getPreferredWeb3ProviderAsync();
-  //       const displayName = best?.name ?? "Web3 Wallet";
-  //       toast.success(`${displayName} Connected`, {
-  //         description: `Successfully connected to your ${displayName} wallet.`,
-  //         duration: 4000,
-  //         dismissible: false,
-  //       });
-  //     }
-  //   } catch (error) {
-  //     console.error("Web3 wallet connection error:", error);
-  //     const best = await getPreferredWeb3ProviderAsync();
-  //     const displayName = best?.name ?? "Web3 Wallet";
-  //     toast.error("Connection Failed", {
-  //       description: `Unable to connect to ${displayName}. Please try again.`,
-  //       duration: 4000
-  //     });
-  //   } finally {
-  //     setIsConnectingMetaMask(false);
-  //   }
-  // };
 
   const handleDisconnectXverse = () => {
     disconnectXverse();
@@ -170,21 +168,7 @@ export default function Header() {
         <>
           <DropdownMenuItem className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              {(() => {
-                // Determine which network is active and show appropriate label
-                const isOnSepolia = isCorrectL1Network;
-                const isOnVia = isCorrectViaNetwork;
-                const address = l1Address || viaAddress;
-                const networkLabel = evmNetworkLabel(isOnSepolia, isOnVia);
-                const isActiveNetwork = isOnSepolia || isOnVia;
-                
-                return (
-                  <>
-                    <div className={`w-2 h-2 ${isActiveNetwork ? 'bg-green-500' : 'bg-amber-500'} rounded-full`}></div>
-                    <span>{networkLabel}: {address?.slice(0, 6)}...{address?.slice(-4)}</span>
-                  </>
-                );
-              })()}
+              <EvmNetworkStatus isOnSepolia={isCorrectL1Network} isOnVia={isCorrectViaNetwork} address={viaAddress} />
             </div>
             <Button
               variant="ghost"
@@ -209,8 +193,8 @@ export default function Header() {
           )}
         </>
       ) : (
-        <DropdownMenuItem asChild>
-          <EVMSelectorButton />
+        <DropdownMenuItem onSelect={() => setShowEvmSelector(true)}>
+          Connect EVM Wallet
         </DropdownMenuItem>
       )}
     </>
@@ -237,7 +221,7 @@ export default function Header() {
         </div>
 
         <div className="flex items-center gap-2">
-          <DropdownMenu>
+          <DropdownMenu open={bridgeMenuOpen} onOpenChange={setBridgeMenuOpen}>
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
@@ -259,94 +243,80 @@ export default function Header() {
           {enableFaucet && (
             <Link
               href="/faucet"
-              className="flex items-center gap-1 text font-medium text-slate-600 hover:text-slate-900 transition-colors border-2 border-blue-600 rounded-md px-2 py-1"
+              className="hidden md:flex items-center gap-1 text font-medium text-slate-600 hover:text-slate-900 transition-colors border-2 border-blue-600 rounded-md px-2 py-1"
             >
               <Droplet className="w-4 h-4 text-blue-400" />
               VIA Testnet Faucet
             </Link>
           )}
 
-          {/* Desktop layout until mount: isMobile is unknown during prerender and hydration. */}
-          {mounted && isMobile ? (
-            <div className="flex items-center gap-2">
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="sm" className="h-8 flex items-center gap-1.5">
-                    <Menu className="h-3.5 w-3.5" />
-                    <span>Menu</span>
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-64">
-                  <DropdownMenuLabel>Navigation</DropdownMenuLabel>
-                  <DropdownMenuItem asChild>
-                    <Link href="/bitcoin-bridge">Bitcoin Bridge</Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link href="/ethereum-bridge">Ethereum Bridge</Link>
-                  </DropdownMenuItem>
-                  {(enableFaucet) && (
-                    <DropdownMenuItem asChild>
-                      <Link href="/faucet">Faucet</Link>
-                    </DropdownMenuItem>
-                  )}
-                  <DropdownMenuSeparator />
-                  {renderWalletOptions()}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          ) : (
-            <div className="flex items-center gap-2">
-              {isXverseConnected ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="flex items-center gap-2"
-                  onClick={handleDisconnectXverse}
-                >
-                  <div className={`w-2 h-2 ${isCorrectBitcoinNetwork ? 'bg-green-500' : 'bg-amber-500'} rounded-full`}></div>
-                  <span>BTC: {bitcoinAddress?.slice(0, 6)}...{bitcoinAddress?.slice(-4)}</span>
+          {/* CSS picks the layout, so prerendered HTML already matches the viewport. */}
+          <div className="flex items-center gap-2 md:hidden">
+            <DropdownMenu open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" className="h-8 flex items-center gap-1.5">
+                  <Menu className="h-3.5 w-3.5" />
+                  <span>Menu</span>
                 </Button>
-              ) : (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleConnectXverse}
-                  disabled={isConnectingXverse}
-                >
-                  {isConnectingXverse ? "Connecting..." : "Connect Xverse"}
-                </Button>
-              )}
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-64">
+                <DropdownMenuLabel>Navigation</DropdownMenuLabel>
+                <DropdownMenuItem asChild>
+                  <Link href="/bitcoin-bridge">Bitcoin Bridge</Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link href="/ethereum-bridge">Ethereum Bridge</Link>
+                </DropdownMenuItem>
+                {(enableFaucet) && (
+                  <DropdownMenuItem asChild>
+                    <Link href="/faucet">Faucet</Link>
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuSeparator />
+                {renderWalletOptions()}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+          <div className="hidden md:flex items-center gap-2">
+            {isXverseConnected ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="flex items-center gap-2"
+                onClick={handleDisconnectXverse}
+              >
+                <div className={`w-2 h-2 ${isCorrectBitcoinNetwork ? 'bg-green-500' : 'bg-amber-500'} rounded-full`}></div>
+                <span>BTC: {bitcoinAddress?.slice(0, 6)}...{bitcoinAddress?.slice(-4)}</span>
+              </Button>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleConnectXverse}
+                disabled={isConnectingXverse}
+              >
+                {isConnectingXverse ? "Connecting..." : "Connect Xverse"}
+              </Button>
+            )}
 
-              {isMetamaskConnected ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="flex items-center gap-2"
-                  onClick={handleDisconnectMetamask}
-                >
-                  {(() => {
-                    // Determine which network is active and show appropriate label
-                    const isOnSepolia = isCorrectL1Network;
-                    const isOnVia = isCorrectViaNetwork;
-                    const address = l1Address || viaAddress;
-                    const networkLabel = evmNetworkLabel(isOnSepolia, isOnVia);
-                    const isActiveNetwork = isOnSepolia || isOnVia;
-                    
-                    return (
-                      <>
-                        <div className={`w-2 h-2 ${isActiveNetwork ? 'bg-green-500' : 'bg-amber-500'} rounded-full`}></div>
-                        <span>{networkLabel}: {address?.slice(0, 6)}...{address?.slice(-4)}</span>
-                      </>
-                    );
-                  })()}
-                </Button>
-              ) : (
-                <EVMSelectorButton />
-              )}
-            </div>
-          )}
+            {isMetamaskConnected ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="flex items-center gap-2"
+                onClick={handleDisconnectMetamask}
+              >
+                <EvmNetworkStatus isOnSepolia={isCorrectL1Network} isOnVia={isCorrectViaNetwork} address={viaAddress} />
+              </Button>
+            ) : (
+              <Button variant="outline" size="sm" onClick={() => setShowEvmSelector(true)}>
+                Connect EVM Wallet
+              </Button>
+            )}
+          </div>
         </div>
       </div>
+      {showEvmSelector && <EvmWalletSelectorOverlay onClose={() => setShowEvmSelector(false)} />}
     </header>
   );
 }

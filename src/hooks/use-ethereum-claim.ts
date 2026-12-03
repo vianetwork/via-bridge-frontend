@@ -1,15 +1,20 @@
 // src/hooks/use-ethereum-claim.ts
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { useChainId, useSwitchChain } from "wagmi";
+import type { Connector } from "@wagmi/core";
 import { getAddChainParams } from "@/lib/wagmi/chains";
 import { GetCurrentRoute } from "@/services/bridge/routes";
-import { executeEthereumClaim } from "@/services/ethereum/claim";
+import { executeEthereumClaim, readinessAfterFailedClaim } from "@/services/ethereum/claim";
+import type { ClaimStatus } from "@/services/ethereum/claim-status";
 import { useWithdrawalReadinessStore } from "@/store/withdrawal-readiness-store";
 import { getWalletClient } from "@wagmi/core";
+import { freezeConnection } from "@/lib/wagmi/connection";
 import { wagmiConfig } from "@/lib/wagmi/config";
 import { clientToSigner } from "@/lib/wagmi/client-to-signer";
 
 export interface ClaimableWithdrawal {
+  // claimKey(destination chain, vault, payload hash)
+  key: string;
   nonce: string;
   shares: string;
   l1VaultAddress: string;
@@ -19,58 +24,62 @@ export interface ClaimableWithdrawal {
   viaExplorerUrl: string;
   timestamp: number;
   symbol: string;
-  isReady: boolean;
+  status: ClaimStatus;
 }
 
 export function useEthereumClaim() {
-  const [claimingIds, setClaimingIds] = useState<Set<string>>(new Set());
-  const { markAsClaimed } = useWithdrawalReadinessStore();
+  const { markAsClaimed, acquireClaim, releaseClaim, setReadiness } = useWithdrawalReadinessStore();
 
   // Claim happens on Ethereum L1 (withdraw destination)
   const route = useMemo(() => GetCurrentRoute("withdraw", "ethereum"), []);
-  const ethereumChainId = route.toNetwork.chainId!;
+  const ethereumNetwork = route.toNetwork;
+  const ethereumChainId = ethereumNetwork.chainId!;
 
   const currentChainId = useChainId();
   const { mutateAsync: switchChainAsync } = useSwitchChain();
   const addEthereumChainParameter = useMemo(() => getAddChainParams(ethereumChainId), [ethereumChainId]);
 
-  const ensureOnEthereumNetwork = useCallback(async () => {
+  const ensureOnEthereumNetwork = useCallback(async (connector?: Connector) => {
     if (currentChainId === ethereumChainId) return;
     await switchChainAsync({
+      connector,
       chainId: ethereumChainId,
       ...(addEthereumChainParameter ? { addEthereumChainParameter } : {}),
     });
   }, [addEthereumChainParameter, currentChainId, ethereumChainId, switchChainAsync]);
 
-  const isClaiming = useCallback((nonce: string) => claimingIds.has(nonce), [claimingIds]);
-
   const claim = useCallback(async (withdrawal: ClaimableWithdrawal) => {
-    setClaimingIds((prev) => new Set(prev).add(withdrawal.nonce));
+    // Before any await: second call in same tick must not reach wallet.
+    if (!acquireClaim(withdrawal.key)) throw new Error("A claim for this withdrawal is already in progress.");
     try {
-      // Switch first. Signer taken before switching stays bound to previous chain.
-      await ensureOnEthereumNetwork();
-      const walletClient = await getWalletClient(wagmiConfig, { chainId: ethereumChainId });
+      // Only chain switch may happen in between: signer keeps connector and account seen before it.
+      const { address, connector, assertUnchanged } = freezeConnection(wagmiConfig);
+      await ensureOnEthereumNetwork(connector);
+      const walletClient = await getWalletClient(wagmiConfig, { chainId: ethereumChainId, connector, account: address });
       if (!walletClient) throw new Error("Wallet not ready. Connect your wallet first.");
-      const signer = clientToSigner(walletClient);
 
       const result = await executeEthereumClaim({
+        network: ethereumNetwork,
         l1VaultAddress: withdrawal.l1VaultAddress,
         nonce: withdrawal.nonce,
         shares: withdrawal.shares,
         l1Receiver: withdrawal.l1ReceiverAddress,
-        signer
+        payloadHash: withdrawal.payloadHash,
+        signer: clientToSigner(walletClient),
+        assertConnection: assertUnchanged,
       });
 
-      markAsClaimed(withdrawal.payloadHash);
+      if (result.claimed) markAsClaimed(withdrawal.key);
+      else setReadiness(withdrawal.key, { kind: "UNKNOWN" });
       return result;
+    } catch (error) {
+      const fact = readinessAfterFailedClaim(error);
+      if (fact) setReadiness(withdrawal.key, fact);
+      throw error;
     } finally {
-      setClaimingIds((prev) => {
-        const next = new Set(prev);
-        next.delete(withdrawal.nonce);
-        return next;
-      });
+      releaseClaim(withdrawal.key);
     }
-  }, [ensureOnEthereumNetwork, ethereumChainId, markAsClaimed]);
+  }, [acquireClaim, ensureOnEthereumNetwork, ethereumChainId, ethereumNetwork, markAsClaimed, releaseClaim, setReadiness]);
 
-  return { claim, isClaiming, ensureOnEthereumNetwork, ethereumChainId };
+  return { claim, ensureOnEthereumNetwork, ethereumChainId };
 }

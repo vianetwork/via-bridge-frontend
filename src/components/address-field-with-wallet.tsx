@@ -54,28 +54,22 @@ export default function AddressFieldWithWallet({
   let walletAddress: string;
 
   if (isEvm) {
-    // For EVM L2 recipient, we use MetaMask.
-    // Since we might be on L1 (Deposit) or L2 (Withdraw), we can use the address from either connection
-    // as long as it is an EVM address.
-    const isMetamask = store.isMetamaskConnected;
-    const isL1 = store.isL1Connected;
-
-    connected = isMetamask || isL1;
+    // One EVM account serves Via and Ethereum: its address works for deposit and withdraw.
+    connected = store.isMetamaskConnected;
     // We consider "correct network" to be true if we are connected to *any* EVM network we support (Via or Sepolia),
     // because for a recipient field we just want the address, and the address is the same.
     // BUT `store.isCorrectViaNetwork` specifically checks for Via Chain ID.
     // If we are on Sepolia (L1), `isCorrectViaNetwork` is false.
     // We should relax this: if we have an address, we can use it.
     correctNetwork = store.isCorrectViaNetwork || store.isCorrectL1Network;
-    walletAddress = store.viaAddress || store.l1Address || "";
+    walletAddress = store.viaAddress || "";
   } else if (isEth) {
-    // For Ethereum mode, check if any EVM wallet is connected (could be on Sepolia or VIA)
-    // The address is the same across EVM networks, so we can use address from either network
-    connected = store.isL1Connected || store.isMetamaskConnected;
+    // In Ethereum mode, EVM wallet may be on Sepolia or Via: address is same on both.
+    connected = store.isMetamaskConnected;
     // For recipient address, we don't need to be on the correct network - any EVM address works
     // since the same wallet address is valid on both Sepolia and VIA
     correctNetwork = true; // Always consider it correct for recipient purposes
-    walletAddress = store.l1Address || store.viaAddress || "";
+    walletAddress = store.viaAddress || "";
   } else {
     // Bitcoin
     connected = store.isXverseConnected;

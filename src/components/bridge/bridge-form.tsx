@@ -1,6 +1,6 @@
 // src/components/bridge/bridge-form.tsx
 "use client";
-import {useState, useMemo, useEffect} from "react";
+import {useState, useMemo} from "react";
 import { EvmWalletSelectorOverlay } from "@/components/wallets/evm-wallet-selector-overlay";
 import { cn } from "@/lib/utils";
 import { useBridgeSubmit } from "@/hooks/use-bridge-submit";
@@ -24,8 +24,7 @@ import {
   SourceWalletBanner,
 } from "./index";
 import ApprovalModal from "@/components/approval-modal";
-import {useDebounce} from "@/hooks/use-debounce";
-import { toL1Amount } from "@/helpers";
+import { useFeeEstimate } from "@/hooks/use-fee-estimate";
 import { formatUnits } from "ethers";
 import { btcToSats, parseTokenAmount } from "@/utils/token-amount";
 import {
@@ -74,31 +73,6 @@ export function BridgeForm({ initialMode = "deposit", className}:  BridgeFormPro
   // Get wallet data and connection states from store
   const { bitcoinAddress, bitcoinPublicKey, viaAddress, isXverseConnected, isMetamaskConnected, isCorrectBitcoinNetwork, isCorrectViaNetwork, connectXverse, switchNetwork } = useWalletStore();
 
-  const {
-    //isLoadingFeeEstimation,
-    feeEstimation: storeFeeEstimation,
-    fetchFeeEstimation,
-    fetchDepositFeeEstimation,
-  } = useWalletStore();
-  
-  // Debounce amount to avoid excessive API calls
-  const debouncedAmount = useDebounce(amount, 600);
-
-  // Fetch fee estimation when debounced amount changes
-  useEffect(() => {
-    const amountStr = String(debouncedAmount ?? "").trim();
-    if (!amountStr) return;
-
-    const sats = toL1Amount(amountStr);
-    if (!Number.isFinite(sats) || sats <= 0) return;
-
-    if (mode === "deposit") {
-      fetchDepositFeeEstimation(sats);
-    } else {
-      fetchFeeEstimation(sats);
-    }
-  }, [debouncedAmount, mode, fetchFeeEstimation, fetchDepositFeeEstimation]);
-
   const route = useMemo(() => GetCurrentRoute(mode), [mode]);
   const unit = route.token.symbol;
 
@@ -115,6 +89,7 @@ export function BridgeForm({ initialMode = "deposit", className}:  BridgeFormPro
   const parsedAmount = useMemo(() => parseTokenAmount(amount, 8), [amount]);
   const amountSats = parsedAmount.baseUnits ?? 0n;
   const amountNumber = Number(amountSats) / 100_000_000;
+  const fee = useFeeEstimate(route, parsedAmount.error ? null : parsedAmount.baseUnits ?? null);
 
   // calculate max amount (balance - fee reserve for deposits)
   const maxAmount = useMemo(() => {
@@ -131,9 +106,10 @@ export function BridgeForm({ initialMode = "deposit", className}:  BridgeFormPro
   const minAmount = mode === "deposit" ? MIN_DEPOSIT_BTC : MIN_WITHDRAW_BTC;
   const minAmountSats = mode === "deposit" ? MIN_DEPOSIT_SATS : MIN_WITHDRAW_SATS;
 
-  // calculate net receive in sats
+  // Net receive in BTC. Undefined while fee is unknown: showing full amount would imply free transfer.
   const amountInSats = Number(amountSats);
-  const netReceive = Math.max(0, amountInSats - (storeFeeEstimation?.fee ?? 0));
+  const netReceive = fee === undefined ? undefined : (Math.max(0, amountInSats - fee) / 100_000_000).toFixed(8);
+  const feeDisplay = fee === undefined ? undefined : `${fee.toLocaleString()} sats`;
 
   // Source wallet validation based on route direction
   // Deposit BTC to VIA: need Bitcoin wallet (e.g., Xverse) to send from
@@ -316,7 +292,7 @@ export function BridgeForm({ initialMode = "deposit", className}:  BridgeFormPro
 
           {/*Transaction Summary*/}
           <div className="mb-8">
-            <TransactionSummaryCard amount={amount} fee={`${storeFeeEstimation?.fee ?? 0} sats`} feeKind="viaVerifier" netReceive={(netReceive / 100_000_000).toFixed(8)} unit={unit}/>
+            <TransactionSummaryCard amount={amount} fee={feeDisplay} feeKind="viaVerifier" netReceive={netReceive} unit={unit}/>
           </div>
 
           {/*Recipient Address*/}
@@ -330,13 +306,13 @@ export function BridgeForm({ initialMode = "deposit", className}:  BridgeFormPro
         <ApprovalModal open={approvalOpen} onOpenChange={setApprovalOpen} onCancel={handleCancelTransfer} direction={mode} title="Waiting for Approval"
         transactionData={{
           fromAmount: amount,
-          toAmount: storeFeeEstimation ? ((amountInSats - storeFeeEstimation.fee) / 100_000_000).toFixed(8) : undefined,
+          toAmount: netReceive,
           fromToken: route.token,
           toToken: route.token,
           fromNetwork: route.fromNetwork,
           toNetwork: route.toNetwork,
           recipientAddress,
-          networkFee: storeFeeEstimation ? `${storeFeeEstimation.fee.toLocaleString()} sats` : undefined,
+          networkFee: feeDisplay,
           networkFeeKind: "viaVerifier",
         }}
         />

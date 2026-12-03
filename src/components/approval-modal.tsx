@@ -3,12 +3,13 @@
 import React, { useMemo, useId, useRef } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import {NetworkInfo, TokenInfo} from "@/services/bridge/types";
-import { TransactionSummaryCard } from "@/components/bridge/transaction-summary-card";
+import { TransactionSummaryCard, UNKNOWN_AMOUNT } from "@/components/bridge/transaction-summary-card";
 import type { TransactionFeeKind } from "@/components/bridge/transaction-summary-card";
 import Image from "next/image";
 
 type ApprovalTransactionData = {
   fromAmount: string;
+  // Undefined while fee, and thus received amount, is unknown.
   toAmount?: string;
   fromToken: TokenInfo;
   toToken: TokenInfo;
@@ -63,7 +64,7 @@ export default function ApprovalModal({
   }, [transactionData?.fromAmount, btcPriceUsd]);
 
   const toUsd = useMemo(() => {
-    const v = parseFloat(transactionData?.toAmount || "0");
+    const v = parseFloat(transactionData?.toAmount ?? "");
     return Number.isFinite(v) && btcPriceUsd ? (v * btcPriceUsd).toFixed(2) : undefined;
   }, [transactionData?.toAmount, btcPriceUsd]);
 
@@ -89,7 +90,7 @@ export default function ApprovalModal({
 
   // Format fee display - show "sats" for BTC, otherwise show token symbol or "ETH" for gas
   const formatFee = (fee: string | undefined) => {
-    if (!fee) return isBitcoin ? "0 sats" : "0";
+    if (!fee) return undefined;
 
     // Ethereum bridge: keep gas placeholder text unchanged.
     if (transactionData?.networkFeeKind === "networkGas" && fee === "Estimated in wallet") return fee;
@@ -182,7 +183,7 @@ export default function ApprovalModal({
                       <TokenIcon isBitcoin={isBitcoin} token={transactionData?.toToken} textClass="text-base" />
                     </div>
                     <div className="text-base font-bold text-slate-900">
-                      {(transactionData?.toAmount ?? transactionData?.fromAmount) ?? ""} {transactionData?.toToken.symbol}
+                      {transactionData?.toAmount === undefined ? UNKNOWN_AMOUNT : `${transactionData.toAmount} ${transactionData.toToken.symbol}`}
                     </div>
                     {toUsd && (
                       <div className="text-[11px] font-medium text-slate-600">~${toUsd}</div>
@@ -193,9 +194,9 @@ export default function ApprovalModal({
                 {/*Summary*/}
                 <TransactionSummaryCard
                   amount={transactionData?.fromAmount || "0"}
-                  fee={formatFee(transactionData?.networkFee) || (isBitcoin ? "0 sats" : "0")}
+                  fee={formatFee(transactionData?.networkFee)}
                   feeKind={transactionData?.networkFeeKind || "viaVerifier"}
-                  netReceive={transactionData?.toAmount || "0"}
+                  netReceive={transactionData?.toAmount}
                   unit={transactionData?.fromToken.symbol || (isBitcoin ? "BTC" : "ETH")}
                   netReceiveUnit={transactionData?.toToken.symbol || (isBitcoin ? "BTC" : "ETH")}
                   showConversion={isYieldConversion}
