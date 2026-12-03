@@ -102,6 +102,13 @@ function dropConfirmedLocalTransactions(confirmed: Transaction[]): void {
   }));
 }
 
+// A transaction without a symbol is BTC: the Bitcoin page predates symbols.
+function filterByBridgeType(transactions: Transaction[], type?: 'BTC' | 'ETH'): Transaction[] {
+  if (type === 'BTC') return transactions.filter(tx => (tx.symbol || 'BTC') === 'BTC');
+  if (type === 'ETH') return transactions.filter(tx => (tx.symbol || 'BTC') !== 'BTC');
+  return transactions;
+}
+
 interface WalletState {
   bitcoinAddress: string | null;
   bitcoinPublicKey: string | null;
@@ -304,11 +311,7 @@ export const useWalletStore = create<WalletState>((set, get) => ({
     // Strictly filter local transactions based on type
     // For BTC: only include transactions with symbol === 'BTC'
     // For ETH: only include transactions with symbol !== 'BTC' (ETH, USDC, USDT, etc.)
-    const relevantLocalTxs = type === 'BTC'
-      ? localTransactions.filter(tx => (tx.symbol || 'BTC') === 'BTC')
-      : type === 'ETH'
-      ? localTransactions.filter(tx => (tx.symbol || 'BTC') !== 'BTC')
-      : localTransactions;
+    const relevantLocalTxs = filterByBridgeType(localTransactions, type);
 
     // Filter out local transactions that are now in the API response
     const apiTxHashes = apiTransactions.map(tx => tx.txHash);
@@ -318,11 +321,7 @@ export const useWalletStore = create<WalletState>((set, get) => ({
     const merged = [...apiTransactions, ...remainingLocalTxs];
     
     // Final filter to ensure type consistency (double-check)
-    const filtered = type === 'BTC'
-      ? merged.filter(tx => (tx.symbol || 'BTC') === 'BTC')
-      : type === 'ETH'
-      ? merged.filter(tx => (tx.symbol || 'BTC') !== 'BTC')
-      : merged;
+    const filtered = filterByBridgeType(merged, type);
     
     return filtered.sort((a, b) => b.timestamp - a.timestamp);
   },

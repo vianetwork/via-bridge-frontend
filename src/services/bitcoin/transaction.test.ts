@@ -87,9 +87,10 @@ describe("buildTransaction", () => {
 
   it("orders outputs per BIP69: amount ascending, then script bytes", async () => {
     const outputs = outputsOf((await build()).psbtBase64);
-    const sorted = [...outputs].sort((a, b) =>
-      a.amount === b.amount ? a.script.localeCompare(b.script) : a.amount < b.amount ? -1 : 1,
-    );
+    const sorted = [...outputs].sort((a, b) => {
+      if (a.amount !== b.amount) return a.amount < b.amount ? -1 : 1;
+      return a.script.localeCompare(b.script);
+    });
     expect(outputs).toEqual(sorted);
   });
 

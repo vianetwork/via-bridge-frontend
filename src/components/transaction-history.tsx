@@ -83,13 +83,9 @@ export function TransactionHistory({ isLoading = false, onRefresh, transactions,
         </div>
       </div>
 
-      {isLoading && filteredTransactions.length === 0 ? (
+      {filteredTransactions.length === 0 ? (
         <div className="py-8 text-center text-sm text-muted-foreground">
-          Loading transactions...
-        </div>
-      ) : filteredTransactions.length === 0 ? (
-        <div className="py-8 text-center text-sm text-muted-foreground">
-          No transactions yet
+          {isLoading ? "Loading transactions..." : "No transactions yet"}
         </div>
       ) : (
         <div className="border rounded-md">

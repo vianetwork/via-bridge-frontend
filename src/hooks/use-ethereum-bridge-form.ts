@@ -151,11 +151,10 @@ export function useEthereumBridgeForm(): UseEthereumBridgeFormResult {
   const balanceWalletAddress = mode === "deposit" ? (l1Address || viaAddress) : viaAddress;
   const isCorrectNetworkForBalance = mode === "deposit" ? isCorrectL1Network : isCorrectViaNetwork;
 
-  const balanceTokenAddress = mode === "deposit"
-    ? selectedAsset.addresses.sepolia
-    : isYieldEnabled
-      ? selectedAsset.vaultAddresses.via.yieldBearing
-      : selectedAsset.vaultAddresses.via.standard;
+  const viaVaultAddress = isYieldEnabled
+    ? selectedAsset.vaultAddresses.via.yieldBearing
+    : selectedAsset.vaultAddresses.via.standard;
+  const balanceTokenAddress = mode === "deposit" ? selectedAsset.addresses.sepolia : viaVaultAddress;
 
   const { balance, isLoading: isLoadingBalance, refetch: refetchBalance } = useEthereumBalance({
     tokenAddress: balanceTokenAddress,

@@ -22,6 +22,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 
+function evmNetworkLabel(isOnSepolia: boolean, isOnVia: boolean): string {
+  if (isOnSepolia) return "SEP";
+  if (isOnVia) return "VIA";
+  return "EVM";
+}
+
 export default function Header() {
   const { isMobile, mounted } = useMobile();
   const enableFaucet = env().NEXT_PUBLIC_ENABLE_FAUCET;
@@ -169,7 +175,7 @@ export default function Header() {
                 const isOnSepolia = isCorrectL1Network;
                 const isOnVia = isCorrectViaNetwork;
                 const address = l1Address || viaAddress;
-                const networkLabel = isOnSepolia ? "SEP" : isOnVia ? "VIA" : "EVM";
+                const networkLabel = evmNetworkLabel(isOnSepolia, isOnVia);
                 const isActiveNetwork = isOnSepolia || isOnVia;
                 
                 return (
@@ -323,7 +329,7 @@ export default function Header() {
                     const isOnSepolia = isCorrectL1Network;
                     const isOnVia = isCorrectViaNetwork;
                     const address = l1Address || viaAddress;
-                    const networkLabel = isOnSepolia ? "SEP" : isOnVia ? "VIA" : "EVM";
+                    const networkLabel = evmNetworkLabel(isOnSepolia, isOnVia);
                     const isActiveNetwork = isOnSepolia || isOnVia;
                     
                     return (

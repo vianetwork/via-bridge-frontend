@@ -116,7 +116,14 @@ export default function AddressFieldWithWallet({
   const usingWallet = !showManual && !!shownWalletAddress;
   const usingManual = showManual && !!value;
 
-  const computedLabel = label ?? (isEvm ? "Recipient Via Address" : isEth ? "Recipient Ethereum Address" : "Recipient Bitcoin Address");
+  let networkName = "Bitcoin";
+  if (isEvm) networkName = "Via";
+  else if (isEth) networkName = "Ethereum";
+  let sourceName = "Unknown";
+  if (usingManual) sourceName = "Manual";
+  else if (usingWallet) sourceName = "Wallet";
+
+  const computedLabel = label ?? `Recipient ${networkName} Address`;
 
   // Copy address handler
   const handleCopyAddress = async () => {
@@ -152,7 +159,7 @@ export default function AddressFieldWithWallet({
 
       {/* Screen-reader only: announce source changes non-visually */}
       <span className="sr-only" aria-live="polite">
-        Recipient source: {usingManual ? "Manual" : usingWallet ? "Wallet" : "Unknown"}
+        Recipient source: {sourceName}
       </span>
 
       {/* Connected but on the wrong network -> nudge to switch */}
@@ -165,7 +172,7 @@ export default function AddressFieldWithWallet({
               </div>
               <div>
                 <div className="font-semibold text-sm text-amber-900 mb-0.5">Wrong Network Detected</div>
-                <div className="text-xs text-amber-700">{isEvm ? 'Switch to VIA network' : isEth ? 'Switch to Ethereum network' : 'Switch to Bitcoin network'} to auto-fill address</div>
+                <div className="text-xs text-amber-700">Switch to {isEvm ? "VIA" : networkName} network to auto-fill address</div>
               </div>
             </div>
             <button 
@@ -307,7 +314,7 @@ export default function AddressFieldWithWallet({
               autoFocus
             />
             <div className="pointer-events-none absolute inset-y-0 right-3 flex items-center transition-opacity duration-150 opacity-0 peer-placeholder-shown:opacity-100">
-              <span className="text-[10px] text-slate-400">Enter {isEvm ? "Via" : isEth ? "Ethereum" : "Bitcoin"} address manually</span>
+              <span className="text-[10px] text-slate-400">Enter {networkName} address manually</span>
             </div>
           </div>
 
