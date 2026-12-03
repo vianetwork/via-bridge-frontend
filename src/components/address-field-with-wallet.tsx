@@ -298,6 +298,9 @@ export default function AddressFieldWithWallet({
           <div className="relative">
             <input
               type="text"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
               placeholder={computedPlaceholder}
               value={value}
               onChange={(e) => {

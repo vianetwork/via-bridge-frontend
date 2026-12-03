@@ -22,7 +22,7 @@ export default function Home() {
                 <div className="flex flex-col items-center gap-6 mb-6">
                   <div className="p-6 bg-orange-100 rounded-2xl">
                     <Image
-                      src="/bitcoin-logo.svg"
+                      src="/logos/tokens/bitcoin.svg"
                       alt="Bitcoin"
                       width={64}
                       height={64}
@@ -50,7 +50,7 @@ export default function Home() {
                 <div className="flex flex-col items-center gap-6 mb-6">
                   <div className="p-6 bg-blue-100 rounded-2xl">
                     <Image
-                      src="/ethereum-logo.png"
+                      src="/logos/tokens/ethereum.png"
                       alt="Ethereum"
                       width={64}
                       height={64}

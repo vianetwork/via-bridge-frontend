@@ -53,7 +53,7 @@ export const SUPPORTED_ASSETS: SupportedAsset[] = [
     symbol: "USDC",
     name: "USD Coin",
     l2ValueSymbol: "vUSDC", // L2 yield token symbol
-    icon: "/usdc-logo.png",
+    icon: "/logos/tokens/usdc.png",
     decimals: 6,
     minAmount: "0.000001", // Minimum amount to deposit/withdraw (0.000001 USDC)
     active: true,
@@ -78,7 +78,7 @@ export const SUPPORTED_ASSETS: SupportedAsset[] = [
     symbol: "USDT",
     name: "Tether USD",
     l2ValueSymbol: "vUSDT", // L2 yield token symbol
-    icon: "/usdt-logo.png",
+    icon: "/logos/tokens/usdt.png",
     decimals: 6,
     minAmount: "0.000001", // Minimum amount to deposit/withdraw (0.000001 USDT)
     active: false,

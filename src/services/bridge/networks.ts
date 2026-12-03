@@ -69,6 +69,6 @@ export const NETWORKS: Record<string, NetworkInfo> = {
     chainId: EthereumSepolia.id,
     type: 'evm',
     blockExplorerUrl: EthereumSepolia.blockExplorers.default.url,
-    icon: '/ethereum-logo.png',
+    icon: '/logos/tokens/ethereum.png',
   }
 };

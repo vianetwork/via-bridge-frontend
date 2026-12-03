@@ -27,9 +27,14 @@ Response headers and the CSP come from `scripts/postbuild.mjs`, which writes `ou
 Chain RPCs come from `src/lib/wagmi/chains.ts`. Change a chain host there only. Other new external origins belong in the script's `connect-src` lists.
 After changing any URL, run `npm run check:hosts`: it fails on hosts that no longer resolve. The CSP ships Report-Only: check the browser console for violations after `npm run preview`.
 
+## Assets
+
+`public/logos/via/` holds unedited copies from `vianetwork/via-brandbook` `logo/`. Replace them from there. Use `-white` on light surfaces, `-black` for the favicon and app icon. Orange is legacy.
+Token logos go in `public/logos/tokens/`, wallet logos in `public/logos/wallets/`. Top-level `public/` folders share URLs with app routes. `public/sw.js` stays at the root, where requests for `/sw.js` look.
+
 ## Duplication
 
-`npm run check:dupes` fails on any exact copy of 5 lines or 50 tokens in production `src` (`.jscpd.json`). Tests are excluded: each test keeps its own setup.
+`npm run check:dupes` fails on any exact copy of at least 5 lines and 50 tokens in production `src` (`.jscpd.json`). Tests are excluded: each test keeps its own setup.
 Before merging two copies, check that they must change together. Deposit and withdraw, or Bitcoin and Ethereum flows, can share a shape and still differ in rules.
 A copy kept on purpose goes between `// jscpd:ignore-start <reason>` and `// jscpd:ignore-end`.
 

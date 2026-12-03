@@ -19,7 +19,7 @@
  *   id: 'bitcoin-mainnet',
  *   displayName: 'Bitcoin',
  *   type: 'bitcoin',
- *   icon: '/icons/bitcoin.svg',
+ *   icon: '/logos/tokens/bitcoin.svg',
  * };
  * 
  * // EVM network (Via)
@@ -28,7 +28,7 @@
  *   displayName: 'Via Network',
  *   chainId: 5223,
  *   type: 'evm',
- *   icon: '/icons/via.svg',
+ *   icon: '/logos/via/via-logo-white.svg',
  * };
  * ```
  */
@@ -42,7 +42,7 @@ export type NetworkInfo = {
   /** Chain ID for EVM networks (e.g., 1 for Ethereum, 5223 for Via Mainnet, undefined for Bitcoin) */
   chainId?: number;
 
-  /** Icon path or identifier (e.g., '/icons/bitcoin.svg', 'bitcoin') */
+  /** Icon path or identifier (e.g., '/logos/tokens/bitcoin.svg', 'bitcoin') */
   icon?: string;
 
   /** Network type: 'bitcoin' for Bitcoin, 'evm' for EVM-compatible chains */
@@ -64,7 +64,7 @@ export type NetworkInfo = {
  *   symbol: 'BTC',
  *   name: 'Bitcoin',
  *   decimals: 8,
- *   icon: '/icons/bitcoin.svg',
+ *   icon: '/logos/tokens/bitcoin.svg',
  * };
  * 
  * // ERC-20 token (USDC)
@@ -72,7 +72,7 @@ export type NetworkInfo = {
  *   symbol: 'USDC',
  *   name: 'USD Coin',
  *   decimals: 6,
- *   icon: '/icons/usdc.svg',
+ *   icon: '/logos/tokens/usdc.png',
  *   contractAddress: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
  * };
  * ```
@@ -87,7 +87,7 @@ export type TokenInfo = {
   /** Number of decimals (e.g., 8 for BTC, 18 for ETH, 6 for USDC) */
   decimals: number;
 
-  /** Icon path or identifier (e.g., '/icons/bitcoin.svg', 'bitcoin') */
+  /** Icon path or identifier (e.g., '/logos/tokens/bitcoin.svg', 'bitcoin') */
   icon?: string;
 
   /** 

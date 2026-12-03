@@ -216,7 +216,7 @@ export default function Header() {
         <div className="flex items-center gap-2">
           <Link href="/" className="flex items-center gap-2">
             <Image
-              src="/via-logo-new.svg"
+              src="/logos/via/via-logo-white.svg"
               alt="Via Bridge"
               width={28}
               height={28}
