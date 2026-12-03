@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import WalletSelector, {DetectedWallet} from './selector';
+import WalletSelector from './selector';
 import {useWalletStore, walletEvents} from '@/store/wallet-store';
 import { WALLET_METADATA_BY_RDNS} from "@/utils/wallet-metadata";
 import {eip6963Store} from "@/utils/eip6963-provider";
@@ -8,21 +8,6 @@ import { connect, switchChain, getConnection } from '@wagmi/core';
 import { wagmiConfig} from "@/lib/wagmi/config";
 import { walletConnectForQR} from "@/lib/wagmi/walletconnect";
 import { isWalletConnectConnector } from "@/lib/wagmi/connector";
-
-export function buildDetectedWallets(availableWallets: Array<{ name: string, rdns: string, icon?: string}>): DetectedWallet[] {
-  const out: DetectedWallet[] = [];
-  for (const wallet of availableWallets) {
-    const meta = WALLET_METADATA_BY_RDNS[wallet.rdns];
-    if (!meta) continue;
-    out.push({
-      id: wallet.rdns,
-      name: meta.name ?? wallet.name,
-      description: "Detected in your browser",
-      iconUrl: wallet.icon,
-    });
-  }
-  return out;
-}
 
 export default function WalletsSelectorContainer({ initialOpen = true, onClose, showTrigger = true }: { initialOpen?: boolean; onClose?: () => void; showTrigger?: boolean}) {
   const availableWallets = useWalletStore((state) => state.availableWallets);

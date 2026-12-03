@@ -49,7 +49,7 @@ import {BitcoinNetwork} from '@/services/bitcoin/types';
  * @see {@link NETWORKS} for network definitions
  * @see {@link TOKENS} for token definitions
  */
-export const BRIDGE_ROUTES: BridgeRoute[] = [
+const BRIDGE_ROUTES: BridgeRoute[] = [
   {
     id: 'bitcoin-mainnet-to-via-mainnet',
     fromNetwork: NETWORKS.BITCOIN_MAINNET,

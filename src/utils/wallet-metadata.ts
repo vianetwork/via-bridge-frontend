@@ -1,7 +1,7 @@
 // Display metadata for unknown wallets
 // This avoids per-wallet string matching and normalizes display
 
-export type WalletBrand = 'MetaMask' | 'Rabby' | 'Coinbase' |'Rainbow'| 'WalletConnect'| 'Unknown';
+type WalletBrand = 'MetaMask' | 'Rabby' | 'Coinbase' | 'Rainbow' | 'WalletConnect' | 'Unknown';
 
 export interface WalletDisplayMeta {
   rdns: string;
@@ -58,14 +58,14 @@ export const WALLET_METADATA_BY_RDNS: Record<string,
 /**
  * Normalize RDNS for lookup (lowercase)
  */
-export function normalizeRdns(rdns?: string): string | undefined {
+function normalizeRdns(rdns?: string): string | undefined {
   return typeof rdns === 'string' ? rdns.toLowerCase() : undefined;
 }
 
 /**
  * Lookup stable display metadata by RDNS
  */
-export function getWalletDisplayMetaByRdns(rdns?: string): WalletDisplayMeta | undefined {
+function getWalletDisplayMetaByRdns(rdns?: string): WalletDisplayMeta | undefined {
   const key = normalizeRdns(rdns);
   if (!key) return undefined;
   return WALLET_METADATA_BY_RDNS[key];
@@ -95,13 +95,4 @@ export function resolveDisplayName(provider: EIP6963ProviderDetail): string {
 export function resolveIcon(provider: EIP6963ProviderDetail): string | undefined {
   const meta = getWalletDisplayMetaByRdns(provider.info.rdns);
   return provider.info.icon ?? meta?.iconPath; 
-}
-
-/**
- * Resolve brand string for a provider using the stable dictionary
- * falling back to 'Unknown'
- */
-export function resolveBrand(provider: EIP6963ProviderDetail): WalletBrand {
-  const meta = getWalletDisplayMetaByRdns(provider.info.rdns);
-  return meta?.brand ?? 'Unknown';
 }
