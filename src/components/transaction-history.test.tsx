@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { TransactionHistory } from "./transaction-history";
 
@@ -19,5 +19,17 @@ describe("TransactionHistory", () => {
     await user.click(screen.getByRole("button", { name: "Refresh transactions" }));
     expect(onRefresh).toHaveBeenCalledOnce();
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("shows a relayed withdrawal as relayed with its claim not verified, in the row text", () => {
+    render(
+      <TransactionHistory
+        transactions={[
+          { id: "w", type: "withdraw", amount: "1", status: "Relayed", timestamp: Date.now(), txHash: "0x1", symbol: "USDC" },
+        ]}
+      />,
+    );
+    const row = screen.getByText("withdraw 1 USDC").closest("div.rounded-md") as HTMLElement;
+    expect(within(row).getByText("Relayed, claim not verified")).toBeTruthy();
   });
 });

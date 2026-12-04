@@ -5,15 +5,18 @@ import { cn } from "@/lib/utils";
 
 export type TransactionFeeKind = "networkGas" | "viaVerifier";
 
+// Shown for fee or receive amount not known yet. Zero would claim free transfer.
+export const UNKNOWN_AMOUNT = "—";
+
 interface TransactionSummaryCardProps {
   /** Transfer amount as string (e.g., "0.00064965") */
   amount: string;
-  /** Network fee as string (e.g., "100 sats") */
-  fee: string;
+  /** Network fee as string (e.g., "100 sats"), undefined while unknown */
+  fee?: string;
   /** Fee category used to render helper copy under the fee label */
   feeKind?: TransactionFeeKind;
-  /** Net amount to receive as string (e.g., "0.00064865") */
-  netReceive: string;
+  /** Net amount to receive as string (e.g., "0.00064865"), undefined while unknown */
+  netReceive?: string;
   /** Unit to display for transfer amount (e.g, "BTC", "USDC", "vUSDC" */
   unit: string;
   /** Unit to display for net receive (e.g, "BTC", "USDC"). If not provided, uses unit */
@@ -46,7 +49,7 @@ export function TransactionSummaryCard({amount, fee, feeKind = "viaVerifier", ne
   // Calculate conversion rate if not provided but conversion should be shown
   const calculatedRate = useMemo(() => {
     if (conversionRate) return conversionRate;
-    if (showConversion) {
+    if (showConversion && netReceive !== undefined) {
       try {
         const fromAmount = parseFloat(amount);
         const toAmount = parseFloat(netReceive);
@@ -95,7 +98,7 @@ export function TransactionSummaryCard({amount, fee, feeKind = "viaVerifier", ne
             <div className="text-xs text-slate-500 mt-0.5">{feeDescription}</div>
           </div>
           <div className="text-base font-semibold text-slate-900 tabular-nums">
-            {fee}
+            {fee ?? UNKNOWN_AMOUNT}
           </div>
         </div>
 
@@ -107,7 +110,7 @@ export function TransactionSummaryCard({amount, fee, feeKind = "viaVerifier", ne
             </div>
             <div className="text-xs text-green-700 mt-0.5">Amount credited to destination address</div>
           </div>
-          <div className="text-lg font-bold text-green-900 tabular-nums">{netReceive} {receiveUnit}</div>
+          <div className="text-lg font-bold text-green-900 tabular-nums">{netReceive === undefined ? UNKNOWN_AMOUNT : `${netReceive} ${receiveUnit}`}</div>
         </div>
 
         {/* Conversion Calculation */}

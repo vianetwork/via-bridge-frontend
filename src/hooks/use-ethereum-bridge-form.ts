@@ -4,11 +4,12 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useChainId, useSwitchChain } from "wagmi";
 import { toast } from "sonner";
-import { getWalletClient } from "@wagmi/core";
+import { getWalletClient, type Connector } from "@wagmi/core";
 
 import { wagmiConfig } from "@/lib/wagmi/config";
 import { getAddChainParams } from "@/lib/wagmi/chains";
 import { clientToSigner } from "@/lib/wagmi/client-to-signer";
+import { freezeConnection } from "@/lib/wagmi/connection";
 import { SUPPORTED_ASSETS } from "@/services/ethereum/config";
 import { useWalletState } from "@/hooks/use-wallet-state";
 import { useWalletStore } from "@/store/wallet-store";
@@ -71,7 +72,7 @@ export interface UseEthereumBridgeFormResult {
 
   route: ReturnType<typeof GetCurrentRoute>;
   isSwitchingNetwork: boolean;
-  ensureOnSourceNetwork: () => Promise<void>;
+  ensureOnSourceNetwork: (connector?: Connector) => Promise<void>;
 
   balance: string | null;
   walletBalance: number;
@@ -120,7 +121,7 @@ export function useEthereumBridgeForm(): UseEthereumBridgeFormResult {
   const [isClaimModalOpen, setClaimModalOpen] = useState(false);
   const [readyWithdrawalsCount, setReadyWithdrawalsCount] = useState(0);
 
-  const { isMetamaskConnected, isCorrectL1Network, isCorrectViaNetwork, l1Address, viaAddress } = useWalletState();
+  const { isMetamaskConnected, isCorrectL1Network, isCorrectViaNetwork, viaAddress } = useWalletState();
   const { addLocalTransaction } = useWalletStore();
 
   const route = useMemo(() => GetCurrentRoute(mode, "ethereum"), [mode]);
@@ -133,14 +134,15 @@ export function useEthereumBridgeForm(): UseEthereumBridgeFormResult {
 
   const addEthereumChainParameter = useMemo(() => getAddChainParams(targetChainId), [targetChainId]);
 
-  const ensureOnSourceNetwork = useCallback(async () => {
+  // Without `connector`, wagmi switches whichever connector is current.
+  const ensureOnSourceNetwork = useCallback(async (connector?: Connector) => {
     if (!targetChainId) throw new Error("Route is missing fromNetwork.chainId");
     // No-op if already on the correct chain/network
     if (currentChainId === targetChainId) return;
 
     const args = addEthereumChainParameter
-      ? { chainId: targetChainId, addEthereumChainParameter }
-      : { chainId: targetChainId };
+      ? { chainId: targetChainId, addEthereumChainParameter, connector }
+      : { chainId: targetChainId, connector };
     await switchChainAsync(args);
   }, [targetChainId, currentChainId, addEthereumChainParameter, switchChainAsync]);
 
@@ -148,7 +150,6 @@ export function useEthereumBridgeForm(): UseEthereumBridgeFormResult {
   const { metrics: vaultMetrics, isLoading: isLoadingVaultMetrics } = useVaultMetrics({ assetSymbol: selectedAssetSymbol, isYieldEnabled});
 
   const inputAmount = parseFloat(amount) || 0;
-  const balanceWalletAddress = mode === "deposit" ? (l1Address || viaAddress) : viaAddress;
   const isCorrectNetworkForBalance = mode === "deposit" ? isCorrectL1Network : isCorrectViaNetwork;
 
   const viaVaultAddress = isYieldEnabled
@@ -158,7 +159,7 @@ export function useEthereumBridgeForm(): UseEthereumBridgeFormResult {
 
   const { balance, isLoading: isLoadingBalance, refetch: refetchBalance } = useEthereumBalance({
     tokenAddress: balanceTokenAddress,
-    walletAddress: balanceWalletAddress,
+    walletAddress: viaAddress,
     decimals: selectedAsset.decimals,
     isOnCorrectNetwork: isCorrectNetworkForBalance,
     isConnected: isMetamaskConnected,
@@ -200,11 +201,13 @@ export function useEthereumBridgeForm(): UseEthereumBridgeFormResult {
       return null;
     }
 
-    await ensureOnSourceNetwork();
+    // Signer, chain switch and every write stay on connector and account seen here.
+    const { address, connector, assertUnchanged } = freezeConnection(wagmiConfig);
+    await ensureOnSourceNetwork(connector);
 
-    const walletClient = await getWalletClient(wagmiConfig, { chainId: targetChainId });
+    const walletClient = await getWalletClient(wagmiConfig, { chainId: targetChainId, connector, account: address });
     if (!walletClient) throw new Error("Wallet not ready");
-    return clientToSigner(walletClient);
+    return { signer: clientToSigner(walletClient), assertConnection: assertUnchanged };
   }, [isAmountValid, amountError, ensureOnSourceNetwork, targetChainId]);
 
   // Deposit and withdraw share one submit lifecycle: abort handle, approval dialog, history entry, success view.
@@ -214,12 +217,12 @@ export function useEthereumBridgeForm(): UseEthereumBridgeFormResult {
     setIsSubmitting(true);
     setSubmitError(null);
     try {
-      const signer = await prepareSubmissionSigner();
-      if (!signer) return;
+      const prepared = await prepareSubmissionSigner();
+      if (!prepared) return;
 
       setApprovalOpen(true);
 
-      const params = { asset: selectedAsset, amount, isYield: isYieldEnabled, signer, signal: controller.signal };
+      const params = { asset: selectedAsset, amount, isYield: isYieldEnabled, ...prepared, signal: controller.signal };
       const result = type === "deposit"
         ? await executeEthereumDeposit({ ...params, recipientViaAddress: recipientAddress })
         : await executeEthereumWithdraw({ ...params, recipientEthereumAddress: recipientAddress });

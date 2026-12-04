@@ -21,7 +21,6 @@ const store = {
   viaAddress: null,
   isXverseConnected: true,
   isMetamaskConnected: false,
-  transactions: [],
   btcTransactions: [indexedDeposit],
   isLoadingTransactions: false,
   fetchTransactions: vi.fn(),

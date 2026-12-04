@@ -1,6 +1,7 @@
 import axios from "axios";
 import { L1_BTC_DECIMALS, L2_BTC_DECIMALS } from "../constants";
 import { ethers } from "ethers";
+import { isAddress, isAddressEqual } from "viem";
 import { TransactionStatus } from "@/store/wallet-store";
 import { API_BASE_URL, API_CONFIG, BRIDGE_CONFIG, getNetworkConfig } from "../config";
 import { computeWithdrawalPayloadHash } from "@/utils/payload-hash";
@@ -139,9 +140,36 @@ interface EthWithdrawalData {
   transaction_hash: string;
 }
 
+// MessageWithdrawalExecuted row. Fields are optional because guard below must survive their absence.
+interface EthWithdrawalExecutionData extends EthExecutionData {
+  vault_nonce?: string;
+  l1_vault?: string;
+  receiver?: string;
+  shares?: string;
+}
+
 interface EthWithdrawalResponseItem {
   l2_withdrawal: EthWithdrawalData;
-  l1_execution: EthExecutionData | null;
+  l1_execution: EthWithdrawalExecutionData | null;
+}
+
+function sameAddress(a: string | undefined, b: string): boolean {
+  return a !== undefined && isAddress(a, { strict: false }) && isAddress(b, { strict: false }) && isAddressEqual(a, b);
+}
+
+function sameInteger(a: string | undefined, b: string): boolean {
+  return a !== undefined && /^\d+$/.test(a) && /^\d+$/.test(b) && BigInt(a) === BigInt(b);
+}
+
+// API joins relays to withdrawals by bare nonce, and nonces repeat per vault.
+// Standard vault relay may thus arrive on yield vault withdrawal. Use only relay that matches it.
+function matchingRelay(withdrawal: EthWithdrawalData, execution: EthWithdrawalExecutionData | null) {
+  if (!execution) return undefined;
+  const matches = sameInteger(execution.vault_nonce, withdrawal.nonce)
+    && sameAddress(execution.l1_vault, withdrawal.l1_vault)
+    && sameAddress(execution.receiver, withdrawal.receiver)
+    && sameInteger(execution.shares, withdrawal.shares);
+  return matches ? execution : undefined;
 }
 
 interface EthTransactionsResponseData {
@@ -215,14 +243,11 @@ export function mapEthApiTransactionsToAppFormat(data: EthTransactionsResponseDa
 
   const mappedWithdrawals = withdrawals.map(item => {
     const withdrawal = item.l2_withdrawal;
-    const execution = item.l1_execution;
+    const execution = matchingRelay(withdrawal, item.l1_execution);
     const amount = ethers.formatUnits(withdrawal.shares, 6);
 
-    // Determine status
-    let status: TransactionStatus = 'ExecutedOnL2'; // or 'Processed' on L2?
-    if (execution) {
-      status = 'ExecutedOnL1'; // Finalized
-    }
+    // Claim comes after relay and is not recorded here.
+    const status: TransactionStatus = execution ? 'Relayed' : 'ExecutedOnL2';
 
     // Compute the payload hash from withdrawal data (matching contract logic)
     const payloadHash = computeWithdrawalPayloadHash(
@@ -251,7 +276,6 @@ export function mapEthApiTransactionsToAppFormat(data: EthTransactionsResponseDa
       withdrawalRecipient: withdrawal.receiver, // L1 recipient address
       withdrawalL1Vault: withdrawal.l1_vault, // L1 vault address
       withdrawalPayloadHash: payloadHash, // computed payload hash for checking readiness
-      isPendingClaim: !execution, // true if l1_execution is null
     };
   });
 

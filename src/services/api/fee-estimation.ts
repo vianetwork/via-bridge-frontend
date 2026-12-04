@@ -37,22 +37,13 @@ export async function fetchFeeEstimation(amount: number, signal?: AbortSignal): 
  }
 
 /**
- * Fetches an estimation of the deposit fee for a given amount.
+ * Fetches deposit fee estimate: only L2 execution cost (GAS_LIMIT * gasPrice).
+ * Deposit gas usage ignores amount. Scales 18-decimal wei to 8-decimal display unit.
  *
- * Note: Deposit gas usage does not depend on the numeric amount.
- * The 'amount' parameter is validated for API consistency but is not used in the fee calculation.
- * This estimates only the L2 execution cost (GAS_LIMIT * gasPrice) and then scales 18-decimal wei to an 8-decimal display unit.
- *
- * @param {number} amount - The deposit amount for which the fee estimation is needed. Must be a positive, finite number.
- * @param {AbortSignal} [_signal] - (Optional) AbortSignal to allow request cancellation.
- * @return {Promise<number>} A promise that resolves to the estimated deposit fee in 8-decimal units ("sats-like").
- * @throws {Error} Throws an error if the amount is invalid, fee calculation overflows, or if gas price retrieval fails.
+ * @return {Promise<number>} Deposit fee in 8-decimal units ("sats-like").
+ * @throws {Error} If fee calculation overflows or gas price retrieval fails.
  */
-export async function fetchDepositFeeEstimation(amount: number, _signal?: AbortSignal): Promise<number> {
-  if (!Number.isFinite(amount) || amount <= 0) throw new Error("invalid amount");
-  // Unused for now; reserved for future cancellation support
-  void _signal;
-
+export async function fetchDepositFeeEstimation(): Promise<number> {
   // https://github.com/vianetwork/via-core/blob/main/core/lib/types/src/l1/via_l1.rs#L14
   const GAS_LIMIT = 300_000n; // Fixed gas limit to required to execute deposit
   const MANTISSA = 10_000_000_000n;  // ETH 18 − BTC 8 = 10^10
