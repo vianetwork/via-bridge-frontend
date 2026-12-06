@@ -48,9 +48,9 @@ export async function executeWithdraw(params: WithdrawParams): Promise<WithdrawR
     // Prefer active wagmi connector and fallback to EIP-6963 provider
     let providerApi: EIP1193Provider | null = null;
     try {
-      const { getAccount, getConnections } = await import("@wagmi/core");
+      const { getConnection, getConnections } = await import("wagmi/actions");
       const { wagmiConfig } = await import("@/lib/wagmi/config");
-      const { connector } = getAccount(wagmiConfig) as any;
+      const { connector } = getConnection(wagmiConfig) as any;
       const connections = getConnections(wagmiConfig);
       const activeConnector = connector ?? connections[0]?.connector;
       if (activeConnector?.getProvider) {
@@ -141,10 +141,10 @@ export async function executeWithdraw(params: WithdrawParams): Promise<WithdrawR
     let timeOutMsg =
       "No signing request detected. Your wallet may be locked or a popup was blocked. Open your wallet extension (MetaMask/Rabby/Coinbase), unlock it, and approve the transaction.";
     try {
-      const { getAccount } = await import("@wagmi/core");
+      const { getConnection } = await import("wagmi/actions");
       const { wagmiConfig } = await import("@/lib/wagmi/config");
       const { isWalletConnectConnector } = await import("@/lib/wagmi/connector");
-      const { connector: activeConnector } = getAccount(wagmiConfig) as any;
+      const { connector: activeConnector } = getConnection(wagmiConfig);
       const isWalletConnect = isWalletConnectConnector(activeConnector);
       // 120 seconds for WalletConnect due to mobile latency; keep default for injected wallets
       signTimeOutMs = isWalletConnect ? 120_000 : SIGN_TIMEOUT_MS;

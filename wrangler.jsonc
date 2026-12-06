@@ -1,0 +1,14 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "via-bridge-frontend",
+  // Pinned: single login may cover several Cloudflare accounts.
+  "account_id": "e5fdc01a84665c334497157e5413a485",
+  "compatibility_date": "2026-12-05",
+  // Runs before every `wrangler deploy` and `wrangler dev`: only fresh strict testnet4 build is ever published.
+  "build": { "command": "npm run build:deploy" },
+  "assets": {
+    "directory": "./out",
+    "not_found_handling": "404-page",
+    "html_handling": "auto-trailing-slash"
+  }
+}

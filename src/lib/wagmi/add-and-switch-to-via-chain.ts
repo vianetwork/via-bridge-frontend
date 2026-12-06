@@ -1,4 +1,4 @@
-import type { Connector } from '@wagmi/core';
+import type { Connector } from 'wagmi';
 
 /**
  * Adds and switches to a specified chain network using a configured provider in a user wallet.
@@ -12,7 +12,7 @@ export async function addAndSwitchToViaChain(connector?: Connector): Promise<boo
   try {
     const { BRIDGE_CONFIG, VIA_NETWORK_CONFIG } = await import('@/services/config');
     const { wagmiConfig } = await import('@/lib/wagmi/config');
-    const { getConnections, getAccount } = await import('@wagmi/core');
+    const { getConnections, getConnection } = await import('wagmi/actions');
 
     const chainConfig = VIA_NETWORK_CONFIG[BRIDGE_CONFIG.defaultNetwork];
 
@@ -28,7 +28,7 @@ export async function addAndSwitchToViaChain(connector?: Connector): Promise<boo
       blockExplorerUrls: chainConfig.blockExplorerUrls,
     };
 
-    // Resolve provider in this order: connector arg -> getAccount().connector -> first active connection
+    // Resolve provider in this order: connector arg -> getConnection().connector -> first active connection
     let provider: any | undefined;
     let resolved: 'arg' | 'account' | 'first' | 'none' = 'none';
 
@@ -38,7 +38,7 @@ export async function addAndSwitchToViaChain(connector?: Connector): Promise<boo
     }
 
     if (!provider?.request) {
-      const account = getAccount(wagmiConfig);
+      const account = getConnection(wagmiConfig);
       const accountConnector = account?.connector as any;
       if (accountConnector?.getProvider) {
         provider = await accountConnector.getProvider();

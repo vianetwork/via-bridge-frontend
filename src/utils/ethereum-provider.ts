@@ -2,59 +2,11 @@ import { eip6963Store } from './eip6963-provider';
 import { resolveDisplayName } from './wallet-metadata';
 
 /**
- * Safely get the MetaMask provider, avoiding conflicts with other wallet extensions
- * @returns MetaMask provider or null if not found
- */
-export const getMetaMaskProvider = (): EIP1193Provider | null => {
-  // First, try to get MetaMask via EIP-6963
-  const eip6963Provider = eip6963Store.getMetaMaskProvider();
-  if (eip6963Provider) {
-    return eip6963Provider.provider;
-  }
-
-  return null;
-};
-
-
-/**
- * Safely get the Rabby provider, avoiding conflicts with other wallet extensions
- * @returns Rabby provider or null if not found
- */
-export const getRabbyProvider = (): EIP1193Provider | null => {
-  const eip6963Provider = eip6963Store.getRabbyProvider();
-  if (eip6963Provider) {
-    return eip6963Provider.provider;
-  }
-
-  return null;
-};
-
-/**
- * Safely get the Coinbase Wallet Provider
- * @returns Coinbase Wallet provider or null if not found
- */
-export const getCoinbaseProvider = (): EIP1193Provider | null => {
-  const eip6963Provider = eip6963Store.getCoinbaseProvider();
-  if (eip6963Provider) {
-    return eip6963Provider.provider;
-  }
-  return null;
-};
-
-/**
- * Get all available wallet providers discovered in the browser
- * @return Array of EIP6963ProviderDetail
- */
-export const getAllWalletProviders = (): EIP6963ProviderDetail[] => {
-  return eip6963Store.getAllWalletProviders();
-};
-
-/**
- * Get the preferred Web3 wallet provider based on priority
+ * Get preferred Web3 wallet provider based on priority
  * Prioritizes MetaMask, then Rabby, then any other EIP-6963 wallet
  * Chain-agnostic provider selection for Web3 wallets
  */
-export const getPreferredWeb3Provider = (): { provider: EIP1193Provider; name: string; rdns: string } | null => {
+const getPreferredWeb3Provider = (): { provider: EIP1193Provider; name: string; rdns: string } | null => {
   // Try MetaMask first
   const metamask = eip6963Store.getMetaMaskProvider();
   if (metamask) {

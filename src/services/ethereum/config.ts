@@ -1,38 +1,12 @@
-import {EthereumMainnet, EthereumSepolia} from "@/lib/wagmi/chains";
-import { BRIDGE_CONFIG } from "@/services/config";
-import { BitcoinNetwork } from "@/services/bitcoin/types";
-
-export enum EthereumNetwork {
-  SEPOLIA = "sepolia",
-}
-
-export const ETHEREUM_NETWORK_CONFIG = {
-  [EthereumNetwork.SEPOLIA]: {
-    chainId: "0xAA36A7", // 11155111
-    chainName: 'Sepolia',
-    nativeCurrency: {
-      name: 'Sepolia ETH',
-      symbol: 'SEP',
-      decimals: 18
-    },
-    rpcUrls: [process.env.NEXT_PUBLIC_SEPOLIA_RPC_URL || 'https://eth-sepolia.g.alchemy.com/v2/1uiSbDzdztbtMS63fthe6Hh_oYKUImtK'],
-    blockExplorerUrls: ['https://sepolia.etherscan.io']
-  }
-};
-
-// Multicall contract addresses
-export const MULTICALL_ADDRESSES = {
-  [EthereumNetwork.SEPOLIA]: "0xD7F33bCdb21b359c8ee6F0251d30E94832baAd07"
-};
+import { EthereumSepolia } from "@/lib/wagmi/chains";
 
 // Aave V3 "Pool" Contract Addresses (keyed by chainId)
 export const AAVE_POOL_ADDRESSES: Record<number, string> = {
   [EthereumSepolia.id]: "0x6Ae43d3271ff6888e7Fc43Fd7321a503ff738951",
-  [EthereumMainnet.id]: "",
 };
 
 /** Vault addresses for a supported asset on each network */
-export interface AssetVaultAddresses {
+interface AssetVaultAddresses {
   /** Vault addresses on Ethereum L1 (Sepolia for testnet) */
   ethereum: {
     /** Standard vault without yield generation */
@@ -50,11 +24,9 @@ export interface AssetVaultAddresses {
 }
 
 /** Network-specific token addresses */
-export interface AssetAddresses {
+interface AssetAddresses {
   /** Token address on Sepolia testnet */
   sepolia: string;
-  /** Token address on Ethereum mainnet */
-  mainnet: string;
 }
 
 /** Supported asset configuration */
@@ -77,7 +49,7 @@ export const SUPPORTED_ASSETS: SupportedAsset[] = [
     symbol: "USDC",
     name: "USD Coin",
     l2ValueSymbol: "vUSDC", // L2 yield token symbol
-    icon: "/usdc-logo.png",
+    icon: "/logos/tokens/usdc.png",
     decimals: 6,
     minAmount: "0.000001", // Minimum amount to deposit/withdraw (0.000001 USDC)
     active: true,
@@ -85,7 +57,6 @@ export const SUPPORTED_ASSETS: SupportedAsset[] = [
     tvl: "Not available",
     addresses: {
       sepolia: "0x94a9d9ac8a22534e3faca9f4e7f2e2cf85d5e4c8", // Custom Sepolia USDC
-      mainnet: "", // TODO: Add mainnet address when ready
     },
     vaultAddresses: {
       ethereum: {
@@ -102,7 +73,7 @@ export const SUPPORTED_ASSETS: SupportedAsset[] = [
     symbol: "USDT",
     name: "Tether USD",
     l2ValueSymbol: "vUSDT", // L2 yield token symbol
-    icon: "/usdt-logo.png",
+    icon: "/logos/tokens/usdt.png",
     decimals: 6,
     minAmount: "0.000001", // Minimum amount to deposit/withdraw (0.000001 USDT)
     active: false,
@@ -110,7 +81,6 @@ export const SUPPORTED_ASSETS: SupportedAsset[] = [
     tvl: "$8.2M",
     addresses: {
       sepolia: "0xaA8E23Fb1079EA71e0a56F48a2aA51851D8433D0", // Standard Sepolia USDT
-      mainnet: "", // TODO: Add mainnet address when ready
     },
     vaultAddresses: {
       ethereum: {
@@ -125,11 +95,7 @@ export const SUPPORTED_ASSETS: SupportedAsset[] = [
   }
 ];
 
-/**
- * Get the token address for an asset based on the current environment.
- * Uses BRIDGE_CONFIG.defaultNetwork to determine mainnet vs testnet.
- */
+/** Asset's token address on Ethereum Sepolia, only Ethereum chain builds target. */
 export function getAssetAddress(asset: SupportedAsset): string {
-  const isMainnet = BRIDGE_CONFIG.defaultNetwork === BitcoinNetwork.MAINNET;
-  return isMainnet ? asset.addresses.mainnet : asset.addresses.sepolia;
+  return asset.addresses.sepolia;
 }

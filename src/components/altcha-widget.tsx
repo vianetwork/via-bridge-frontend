@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, forwardRef, useImperativeHandle } from 'react';
-import type { AltchaWidget, AltchaWidgetMethods } from '@/types/altcha';
+import type {} from 'altcha/types/react';
 
 interface AltchaWidgetProps {
   challengeUrl?: string;
@@ -27,7 +27,7 @@ const AltchaWidget = forwardRef<AltchaWidgetRef, AltchaWidgetProps>(({
   debug = false,
   test = false
 }, ref) => {
-  const widgetRef = useRef<AltchaWidget & AltchaWidgetMethods & HTMLElement>(null);
+  const widgetRef = useRef<HTMLElementTagNameMap['altcha-widget']>(null);
   const [value, setValue] = useState<string | null>(null);
   const [isClient, setIsClient] = useState(false);
   const [isAltchaLoaded, setIsAltchaLoaded] = useState(false);
@@ -56,10 +56,7 @@ const AltchaWidget = forwardRef<AltchaWidgetRef, AltchaWidgetProps>(({
       },
       reset: () => {
         if (widgetRef.current) {
-          const widget = widgetRef.current as any;
-          if (widget.reset) {
-            widget.reset();
-          }
+          widgetRef.current.reset();
           setValue(null);
         }
       }
@@ -86,20 +83,13 @@ const AltchaWidget = forwardRef<AltchaWidgetRef, AltchaWidgetProps>(({
       }
     };
 
-    const handleError = () => {
-      setValue(null);
-      onError?.();
-    };
-
     const { current } = widgetRef;
 
     if (current) {
       current.addEventListener('statechange', handleStateChange);
-      current.addEventListener('altcha:error', handleError);
-      
+
       return () => {
         current.removeEventListener('statechange', handleStateChange);
-        current.removeEventListener('altcha:error', handleError);
       };
     }
   }, [isAltchaLoaded, onStateChange, onVerify, onError]);
@@ -118,10 +108,8 @@ const AltchaWidget = forwardRef<AltchaWidgetRef, AltchaWidgetProps>(({
   return (
       <altcha-widget
         ref={widgetRef}
-        challengeurl={challengeUrl}
-        debug={debug}
-        test={test}
-        hidefooter
+        challenge={challengeUrl}
+        configuration={JSON.stringify({ hideFooter: true, debug, test })}
       />
   );
 });

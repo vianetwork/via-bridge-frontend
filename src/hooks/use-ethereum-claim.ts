@@ -29,16 +29,16 @@ export function useEthereumClaim() {
   const ethereumChainId = route.fromNetwork.chainId!;
 
   const currentChainId = useChainId();
-  const { switchChainAsync } = useSwitchChain();
+  const { mutateAsync: switchChain } = useSwitchChain();
   const addEthereumChainParameter = useMemo(() => getAddChainParams(ethereumChainId), [ethereumChainId]);
 
   const ensureOnEthereumNetwork = useCallback(async () => {
     if (currentChainId === ethereumChainId) return;
-    await switchChainAsync({
+    await switchChain({
       chainId: ethereumChainId,
       ...(addEthereumChainParameter ? { addEthereumChainParameter } : {}),
     });
-  }, [addEthereumChainParameter, currentChainId, ethereumChainId, switchChainAsync]);
+  }, [addEthereumChainParameter, currentChainId, ethereumChainId, switchChain]);
 
   // Ensure the signer is derived for the correct chain
   const signer = useEthersSigner({ chainId: ethereumChainId });

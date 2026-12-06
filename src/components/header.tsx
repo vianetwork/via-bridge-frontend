@@ -115,6 +115,36 @@ export default function Header() {
     switchNetwork(layer);
   };
 
+  let evmNetworkLabel = "EVM";
+  if (isCorrectL1Network) evmNetworkLabel = "SEP";
+  else if (isCorrectViaNetwork) evmNetworkLabel = "VIA";
+
+  // Server and first client render show Via address: wallet state is unread until mounted.
+  const evmLabel = mounted ? evmNetworkLabel : "VIA";
+  const evmAddress = mounted ? l1Address || viaAddress : viaAddress;
+  const evmActive = mounted ? isCorrectL1Network || isCorrectViaNetwork : isCorrectViaNetwork;
+
+  const xverseButton = isXverseConnected ? (
+    <Button
+      variant="outline"
+      size="sm"
+      className="flex items-center gap-2"
+      onClick={handleDisconnectXverse}
+    >
+      <div className={`w-2 h-2 ${isCorrectBitcoinNetwork ? 'bg-green-500' : 'bg-amber-500'} rounded-full`}></div>
+      <span>BTC: {bitcoinAddress?.slice(0, 6)}...{bitcoinAddress?.slice(-4)}</span>
+    </Button>
+  ) : (
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={handleConnectXverse}
+      disabled={isConnectingXverse}
+    >
+      {isConnectingXverse ? "Connecting..." : "Connect Xverse"}
+    </Button>
+  );
+
   // Wallet connection buttons for dropdown menu
   const renderWalletOptions = () => (
     <>
@@ -169,13 +199,12 @@ export default function Header() {
                 const isOnSepolia = isCorrectL1Network;
                 const isOnVia = isCorrectViaNetwork;
                 const address = l1Address || viaAddress;
-                const networkLabel = isOnSepolia ? "SEP" : isOnVia ? "VIA" : "EVM";
                 const isActiveNetwork = isOnSepolia || isOnVia;
                 
                 return (
                   <>
                     <div className={`w-2 h-2 ${isActiveNetwork ? 'bg-green-500' : 'bg-amber-500'} rounded-full`}></div>
-                    <span>{networkLabel}: {address?.slice(0, 6)}...{address?.slice(-4)}</span>
+                    <span>{evmNetworkLabel}: {address?.slice(0, 6)}...{address?.slice(-4)}</span>
                   </>
                 );
               })()}
@@ -216,7 +245,7 @@ export default function Header() {
         <div className="flex items-center gap-2">
           <Link href="/" className="flex items-center gap-2">
             <Image
-              src="/via-logo-new.svg"
+              src="/logos/via/via-logo-white.svg"
               alt="Via Bridge"
               width={28}
               height={28}
@@ -260,45 +289,26 @@ export default function Header() {
             </Link>
           )}
 
-          {!mounted ? (
-            // Show desktop layout during SSR/hydration to prevent mismatch
+          {/* Server, first client and desktop renders share one position: React keeps subtree when `mounted` flips. */}
+          {!mounted || !isMobile ? (
             <div className="flex items-center gap-2">
-              {isXverseConnected ? (
-                <Button 
-                  variant="outline" 
-                  size="sm" 
-                  className="flex items-center gap-2"
-                  onClick={handleDisconnectXverse}
-                >
-                  <div className={`w-2 h-2 ${isCorrectBitcoinNetwork ? 'bg-green-500' : 'bg-amber-500'} rounded-full`}></div>
-                  <span>BTC: {bitcoinAddress?.slice(0, 6)}...{bitcoinAddress?.slice(-4)}</span>
-                </Button>
-              ) : (
-                <Button 
+              {xverseButton}
+
+              {isMetamaskConnected ? (
+                <Button
                   variant="outline"
                   size="sm"
-                  onClick={handleConnectXverse}
-                  disabled={isConnectingXverse}
-                >
-                  {isConnectingXverse ? "Connecting..." : "Connect Xverse"}
-                </Button>
-              )}
-              
-              {isMetamaskConnected ? (
-                <Button 
-                  variant="outline" 
-                  size="sm" 
                   className="flex items-center gap-2"
                   onClick={handleDisconnectMetamask}
                 >
-                  <div className={`w-2 h-2 ${isCorrectViaNetwork ? 'bg-green-500' : 'bg-amber-500'} rounded-full`}></div>
-                  <span>VIA: {viaAddress?.slice(0, 6)}...{viaAddress?.slice(-4)}</span>
+                  <div className={`w-2 h-2 ${evmActive ? 'bg-green-500' : 'bg-amber-500'} rounded-full`}></div>
+                  <span>{evmLabel}: {evmAddress?.slice(0, 6)}...{evmAddress?.slice(-4)}</span>
                 </Button>
               ) : (
                 <EVMSelectorButton />
               )}
             </div>
-          ) : isMobile ? (
+          ) : (
             <div className="flex items-center gap-2">
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -324,56 +334,6 @@ export default function Header() {
                   {renderWalletOptions()}
                 </DropdownMenuContent>
               </DropdownMenu>
-            </div>
-          ) : (
-            <div className="flex items-center gap-2">
-              {isXverseConnected ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="flex items-center gap-2"
-                  onClick={handleDisconnectXverse}
-                >
-                  <div className={`w-2 h-2 ${isCorrectBitcoinNetwork ? 'bg-green-500' : 'bg-amber-500'} rounded-full`}></div>
-                  <span>BTC: {bitcoinAddress?.slice(0, 6)}...{bitcoinAddress?.slice(-4)}</span>
-                </Button>
-              ) : (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleConnectXverse}
-                  disabled={isConnectingXverse}
-                >
-                  {isConnectingXverse ? "Connecting..." : "Connect Xverse"}
-                </Button>
-              )}
-
-              {isMetamaskConnected ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="flex items-center gap-2"
-                  onClick={handleDisconnectMetamask}
-                >
-                  {(() => {
-                    // Determine which network is active and show appropriate label
-                    const isOnSepolia = isCorrectL1Network;
-                    const isOnVia = isCorrectViaNetwork;
-                    const address = l1Address || viaAddress;
-                    const networkLabel = isOnSepolia ? "SEP" : isOnVia ? "VIA" : "EVM";
-                    const isActiveNetwork = isOnSepolia || isOnVia;
-                    
-                    return (
-                      <>
-                        <div className={`w-2 h-2 ${isActiveNetwork ? 'bg-green-500' : 'bg-amber-500'} rounded-full`}></div>
-                        <span>{networkLabel}: {address?.slice(0, 6)}...{address?.slice(-4)}</span>
-                      </>
-                    );
-                  })()}
-                </Button>
-              ) : (
-                <EVMSelectorButton />
-              )}
             </div>
           )}
         </div>

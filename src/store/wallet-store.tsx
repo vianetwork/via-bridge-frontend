@@ -161,6 +161,16 @@ interface WalletState {
   checkL1Network: () => Promise<void>;
 }
 
+// Any transaction returned by API is confirmed: its local copy is removed from storage and from list.
+const dropConfirmedLocalTransactions = (confirmed: Transaction[]): void => {
+  const confirmedTxHashes = confirmed.map(tx => tx.txHash);
+  if (confirmedTxHashes.length === 0) return;
+  removeTransactionsFromStorage(confirmedTxHashes);
+  useWalletStore.setState(state => ({
+    localTransactions: state.localTransactions.filter(tx => !confirmedTxHashes.includes(tx.txHash))
+  }));
+};
+
 export const useWalletStore = create<WalletState>((set, get) => ({
   // State
   bitcoinAddress: null,
@@ -293,11 +303,12 @@ export const useWalletStore = create<WalletState>((set, get) => ({
     // Strictly filter local transactions based on type
     // For BTC: only include transactions with symbol === 'BTC'
     // For ETH: only include transactions with symbol !== 'BTC' (ETH, USDC, USDT, etc.)
-    const relevantLocalTxs = type === 'BTC'
-      ? localTransactions.filter(tx => (tx.symbol || 'BTC') === 'BTC')
-      : type === 'ETH'
-      ? localTransactions.filter(tx => (tx.symbol || 'BTC') !== 'BTC')
-      : localTransactions;
+    const matchesType = (tx: Transaction) => {
+      if (type === 'BTC') return (tx.symbol || 'BTC') === 'BTC';
+      if (type === 'ETH') return (tx.symbol || 'BTC') !== 'BTC';
+      return true;
+    };
+    const relevantLocalTxs = localTransactions.filter(matchesType);
 
     // Filter out local transactions that are now in the API response
     const apiTxHashes = apiTransactions.map(tx => tx.txHash);
@@ -307,11 +318,7 @@ export const useWalletStore = create<WalletState>((set, get) => ({
     const merged = [...apiTransactions, ...remainingLocalTxs];
     
     // Final filter to ensure type consistency (double-check)
-    const filtered = type === 'BTC'
-      ? merged.filter(tx => (tx.symbol || 'BTC') === 'BTC')
-      : type === 'ETH'
-      ? merged.filter(tx => (tx.symbol || 'BTC') !== 'BTC')
-      : merged;
+    const filtered = merged.filter(matchesType);
     
     return filtered.sort((a, b) => b.timestamp - a.timestamp);
   },
@@ -390,14 +397,7 @@ export const useWalletStore = create<WalletState>((set, get) => ({
       const btcOnly = merged.filter(tx => (tx.symbol || 'BTC') === 'BTC');
       set({ btcTransactions: btcOnly });
 
-      // Clean up confirmed local
-      const confirmedTxHashes = formattedTransactions.map(tx => tx.txHash);
-      if (confirmedTxHashes.length > 0) {
-        removeTransactionsFromStorage(confirmedTxHashes);
-        set(state => ({
-          localTransactions: state.localTransactions.filter(tx => !confirmedTxHashes.includes(tx.txHash))
-        }));
-      }
+      dropConfirmedLocalTransactions(formattedTransactions);
 
     } catch (e) {
       console.error("Error fetching BTC transactions", e);
@@ -428,14 +428,7 @@ export const useWalletStore = create<WalletState>((set, get) => ({
       const ethOnly = merged.filter(tx => (tx.symbol || 'BTC') !== 'BTC');
       set({ ethTransactions: ethOnly });
 
-      // Clean up confirmed local
-      const confirmedTxHashes = formattedTransactions.map(tx => tx.txHash);
-      if (confirmedTxHashes.length > 0) {
-        removeTransactionsFromStorage(confirmedTxHashes);
-        set(state => ({
-          localTransactions: state.localTransactions.filter(tx => !confirmedTxHashes.includes(tx.txHash))
-        }));
-      }
+      dropConfirmedLocalTransactions(formattedTransactions);
     } catch (e) {
       console.error("Error fetching ETH transactions", e);
     } finally {
@@ -539,11 +532,7 @@ export const useWalletStore = create<WalletState>((set, get) => ({
           try {
             const { request } = await import('sats-connect');
             const targetName =
-              BRIDGE_CONFIG.defaultNetwork === 'mainnet'
-                ? 'Mainnet'
-                : BRIDGE_CONFIG.defaultNetwork === 'testnet4'
-                  ? 'Testnet4'
-                  : 'Regtest';
+              BRIDGE_CONFIG.defaultNetwork === 'testnet4' ? 'Testnet4' : 'Regtest';
 
             const res = (await request('wallet_changeNetwork', {
               name: targetName,
@@ -562,14 +551,14 @@ export const useWalletStore = create<WalletState>((set, get) => ({
         case Layer.L2:
           if (isMetamaskConnected) {
             const { wagmiConfig } = await import('@/lib/wagmi/config');
-            const { getConnections, getAccount, switchChain, getChainId  } = await import('@wagmi/core');
+            const { getConnections, getConnection, switchChain, getChainId  } = await import('wagmi/actions');
             const { VIA_NETWORK_CONFIG, BRIDGE_CONFIG } = await import("@/services/config");
 
             const targetChainId = wagmiConfig.chains[0]?.id;
             if (!targetChainId) throw new Error('No chains configured in wagmiConfig');
 
             const connections = getConnections(wagmiConfig);
-            const accountConn = getAccount(wagmiConfig);
+            const accountConn = getConnection(wagmiConfig);
             const activeConnector = accountConn?.connector ?? connections[0]?.connector;
 
             let switchOk = true;
@@ -590,7 +579,7 @@ export const useWalletStore = create<WalletState>((set, get) => ({
             } catch (err) {
               console.error('SwitchChain failed, trying fallback:', err);
               // Fallback: use direct EIP-1193 provider methods
-              const { addAndSwitchToViaChain } = await import("@/lib/wagmi/addAndSwitchToViaChain");
+              const { addAndSwitchToViaChain } = await import("@/lib/wagmi/add-and-switch-to-via-chain");
               switchOk = await addAndSwitchToViaChain(activeConnector);
             }
 
@@ -640,11 +629,11 @@ export const useWalletStore = create<WalletState>((set, get) => ({
      const connector = injectedForProvider(providerDetail);
  
     // connect via wagmi core using local config
-     const {connect, switchChain, getAccount, getConnections} = await import('@wagmi/core');
+     const {connect, switchChain, getConnection, getConnections} = await import('wagmi/actions');
      const {wagmiConfig} = await import('@/lib/wagmi/config');
      const {VIA_NETWORK_CONFIG} = await import("@/services/config");
  
-     // Derive the configured chain dynamically (supports ViaTestnet or ViaMainnet)
+     // Derive configured chain dynamically 
      const targetChainId = wagmiConfig.chains[0]?.id;
      if (!targetChainId) throw new Error('No chains configured in wagmiConfig');
  
@@ -665,15 +654,15 @@ export const useWalletStore = create<WalletState>((set, get) => ({
         });
       } catch (err) {
         console.error('SwitchChain failed for injected provider (add/switch Via), trying fallback:', err);
-        const { addAndSwitchToViaChain } = await import('@/lib/wagmi/addAndSwitchToViaChain');
+        const { addAndSwitchToViaChain } = await import('@/lib/wagmi/add-and-switch-to-via-chain');
         const connections = getConnections(wagmiConfig);
-        const accountConn = getAccount(wagmiConfig);
+        const accountConn = getConnection(wagmiConfig);
         const activeConnector = accountConn?.connector ?? connections[0]?.connector;
         switchOk = await addAndSwitchToViaChain(activeConnector);
       }
 
     // Read the account and sync store
-    const account = getAccount(wagmiConfig);
+    const account = getConnection(wagmiConfig);
     const address = account?.address as string | undefined;
 
     set({
@@ -880,7 +869,7 @@ export const useWalletStore = create<WalletState>((set, get) => ({
         const chainId = route.fromNetwork.chainId;
         if (!chainId) throw new Error('Missing Ethereum chainId for current route');
 
-        const { switchChain } = await import('@wagmi/core');
+        const { switchChain } = await import('wagmi/actions');
         const { wagmiConfig } = await import('@/lib/wagmi/config');
         await switchChain(wagmiConfig, { chainId });
 

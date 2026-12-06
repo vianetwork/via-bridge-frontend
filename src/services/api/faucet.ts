@@ -7,10 +7,6 @@ export interface FaucetResponse {
   message?: string;
 }
 
-export interface FaucetRequestData {
-  altchaToken: string;
-}
-
 /**
  * Request funds from the VIA testnet faucet
  * @param address - The VIA network address to receive funds

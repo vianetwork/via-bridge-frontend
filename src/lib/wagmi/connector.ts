@@ -2,10 +2,8 @@ import { injected } from 'wagmi/connectors';
 import { resolveDisplayName } from '@/utils/wallet-metadata';
 
 /**
- * Checks if the connector is WalletConnect (case-insensitive match on id/name).
- * @example
- * const { connector } = getAccount(wagmiConfig);
- * if (isWalletConnectConnector(connector)) { ... }
+ * Checks if connector is WalletConnect (case-insensitive match on id/name).
+ * @example isWalletConnectConnector(getConnection(wagmiConfig).connector)
  */
 export function isWalletConnectConnector(
   connector: { id?: string; name?: string } | null | undefined

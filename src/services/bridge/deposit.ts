@@ -14,7 +14,6 @@ export interface DepositParams {
   bitcoinPublicKey: string
   recipientViaAddress: string
   amountInBtc: number
-  network?: BitcoinNetwork
   signal?: AbortSignal
 }
 
@@ -30,7 +29,7 @@ export interface DepositResult {
 export async function executeDeposit(params: DepositParams): Promise<DepositResult> {
   const { signTransaction, BitcoinNetworkType } = await import("sats-connect");
 
-  const network = params.network || BRIDGE_CONFIG.defaultNetwork;
+  const network = BRIDGE_CONFIG.defaultNetwork;
   const bridgeAddress = BRIDGE_CONFIG.addresses[network];
   const satsAmount = Math.floor(params.amountInBtc * 10 ** L1_BTC_DECIMALS);
 

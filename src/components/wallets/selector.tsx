@@ -121,7 +121,7 @@ export default function WalletSelector({
 
                 <div className="space-y-2">
                   {detectedWallets.map((wallet) => (
-                    <button key={wallet.id} onClick={() => onSelectedWallet(wallet.id)}  className="w-full p-4 rounded-lg bg-white border-2 border-slate-200 hover:bg-slate-50 transition-colors text-left group">
+                    <button type="button" key={wallet.id} onClick={() => onSelectedWallet(wallet.id)}  className="w-full p-4 rounded-lg bg-white border-2 border-slate-200 hover:bg-slate-50 transition-colors text-left group">
                       <div className="flex items-center gap-4">
                         <div className="relative">
                           <div className="relative w-10 h-10 bg-white rounded-xl flex items-center justify-center overflow-hidden">
@@ -148,7 +148,7 @@ export default function WalletSelector({
               <h3 className="text-xs font-semibold text-slate-600 tracking-wide">SUPPORTED WALLETS</h3>
               <div className="space-y-2">
                 {supportedWallets.map((wallet) => (
-                  <button key={wallet.id} onClick={() => onSelectedWallet(wallet.id)} className="w-full p-4 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 transition-colors text-left group">
+                  <button type="button" key={wallet.id} onClick={() => onSelectedWallet(wallet.id)} className="w-full p-4 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 transition-colors text-left group">
                     <div className="flex items-center gap-4">
                       <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center overflow-hidden">
                         {/* eslint-disable-next-line @next/next/no-img-element */}

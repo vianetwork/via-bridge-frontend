@@ -1,0 +1,26 @@
+# Adapted from zizmor.
+# Differs: npm entry is added, in shape of donor's other entries:
+# https://github.com/zizmorcore/zizmor/blob/a6491b7b3705ffa879e15440ed04d14dbcbee3e7/.github/dependabot.yml#L25-L34
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    cooldown:
+      default-days: 7
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+
+  - package-ecosystem: npm
+    cooldown:
+      default-days: 7
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      npm:
+        patterns:
+          - "*"

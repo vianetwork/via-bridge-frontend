@@ -10,7 +10,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import type { TransactionResult } from "@/hooks/useBridgeSubmit";
+import type { TransactionResult } from "@/hooks/use-bridge-submit";
 
 interface TransactionSuccessDialogProps {
   /** Whether the dialog is open */

@@ -1,5 +1,10 @@
 import type { NextConfig } from "next";
 
+// npm sets npm_lifecycle_event to running script's name.
+// Only `npm run build:smoke` counts as smoke build: no env file or nested `npm run build` turns one on.
+const script = process.env.npm_lifecycle_event ?? "";
+const smoke = script === "build:smoke";
+
 const nextConfig: NextConfig = {
   // Production optimizations
   compiler: {
@@ -8,39 +13,14 @@ const nextConfig: NextConfig = {
       exclude: ['error', 'warn']
     } : false,
   },
-  
-  // Environment variables that should be available to the client
-  env: {
-    NEXT_PUBLIC_NETWORK: process.env.NEXT_PUBLIC_NETWORK || 'testnet4',
-  },
-  
-  // Output configuration for different deployment targets
-  output: process.env.BUILD_STANDALONE === 'true' ? 'standalone' : undefined,
-  
-  // Security headers for production
-  async headers() {
-    if (process.env.NODE_ENV !== 'production') return [];
-    
-    return [
-      {
-        source: '/(.*)',
-        headers: [
-          {
-            key: 'X-Frame-Options',
-            value: 'DENY',
-          },
-          {
-            key: 'X-Content-Type-Options',
-            value: 'nosniff',
-          },
-          {
-            key: 'Referrer-Policy',
-            value: 'origin-when-cross-origin',
-          },
-        ],
-      },
-    ];
-  },
+
+  // Static files only: response headers come from scripts/postbuild.mjs.
+  output: "export",
+  images: { unoptimized: true },
+  // Smoke build lands outside out/, only directory wrangler.jsonc publishes.
+  ...(smoke && { distDir: "out-smoke" }),
+  // Inlined into bundle, where src/lib/env.ts reads it.
+  env: { BUILD_SCRIPT: script },
 };
 
 export default nextConfig;
