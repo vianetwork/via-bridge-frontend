@@ -166,8 +166,9 @@ const dropConfirmedLocalTransactions = (confirmed: Transaction[]): void => {
   const confirmedTxHashes = confirmed.map(tx => tx.txHash);
   if (confirmedTxHashes.length === 0) return;
   removeTransactionsFromStorage(confirmedTxHashes);
+  const confirmedSet = new Set(confirmedTxHashes);
   useWalletStore.setState(state => ({
-    localTransactions: state.localTransactions.filter(tx => !confirmedTxHashes.includes(tx.txHash))
+    localTransactions: state.localTransactions.filter(tx => !confirmedSet.has(tx.txHash))
   }));
 };
 

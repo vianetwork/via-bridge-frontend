@@ -3,7 +3,6 @@ import {env} from "@/lib/env";
 import { BTC_API } from "@/services/endpoints";
 import { VIA_EVM_CHAIN_PARAMS, ViaNetwork} from "@/services/networks/evm";
 export { VIA_EVM_CHAIN_PARAMS } from "@/services/networks/evm";
-;
 export { API_BASE_URL, FEE_ESTIMATION_URL, BTC_API } from "@/services/endpoints";
 
 // Build target networks: src/lib/env.ts refuses mainnet.
