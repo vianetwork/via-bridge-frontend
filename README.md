@@ -19,8 +19,8 @@ This application allows users to:
 
 ### Prerequisites
 
-- Node.js 24 LTS (Next.js 16 requires 20.9 or newer)
-- npm, yarn, pnpm, or bun
+- Node.js 26 (`.nvmrc`)
+- npm
 - MetaMask browser extension (for VIA network interactions)
 - Xverse wallet (for Bitcoin interactions)
 
@@ -31,10 +31,12 @@ This application allows users to:
 cp example.env .env.local
 ```
 
-2. Configure your environment variables:
+2. Set the required variables. The build fails without them:
 ```bash
-# Set network (testnet4 for development, mainnet for production)
+# Set network: testnet4, or regtest for local development
 NEXT_PUBLIC_NETWORK=testnet4
+NEXT_PUBLIC_API_URL=            # bridge backend
+NEXT_PUBLIC_WALLETCONNECT_ID=   # WalletConnect project id
 ```
 
 ### MetaMask Network Configuration
@@ -65,12 +67,6 @@ To use the VIA Bridge, you need to add the VIA network to your MetaMask wallet:
 Run the development server with Turbopack:
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
 Or run without Turbopack if you encounter issues:
@@ -81,15 +77,15 @@ npm run dev:no-turbo
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 May use a different port if port 3000 is not available.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+You can start editing the page by modifying `src/app/page.tsx`. The page auto-updates as you edit the file.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Inter](https://fonts.google.com/specimen/Inter).
 
 ### Production Build
 
 ```bash
-npm run build
-npm start
+npm run build    # static export in out/, with out/_headers
+npm run preview  # builds, then serves out/ locally with wrangler
 ```
 
 ## Architecture
@@ -112,8 +108,7 @@ npm start
 
 See [DEPLOYMENT.md](./DEPLOYMENT.md) for detailed deployment instructions including:
 - Environment configuration
-- Docker setup
-- Platform-specific guides (Vercel, Netlify, etc.)
+- Cloudflare Workers Static Assets
 - Security considerations
 
 ## Troubleshooting
@@ -125,13 +120,6 @@ See [DEPLOYMENT.md](./DEPLOYMENT.md) for detailed deployment instructions includ
 3. **MetaMask Network Not Found**: If MetaMask can't find the VIA network, manually add it using the configuration table above
 4. **Connection Issues**: Try refreshing the page or reconnecting your wallet
 5. **Deposit/Withdrawal Failures**: Ensure you have sufficient BTC balance and are connected to the correct networks
-
-### Debug Mode
-
-Development builds include detailed logging. For production debugging:
-```bash
-NODE_ENV=development npm start
-```
 
 ## Learn More
 

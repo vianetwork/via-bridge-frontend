@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback } from "react";
 import { fetchVaultMetrics, VaultMetrics } from "@/services/api/vault-metrics";
 import { SUPPORTED_ASSETS } from "@/services/ethereum/config";
 
-export type { VaultMetrics } from "@/services/api/vault-metrics";
 
 /** Options for useVaultMetrics hook */
 export interface UseVaultMetricsOptions {

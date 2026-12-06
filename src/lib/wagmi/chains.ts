@@ -1,4 +1,4 @@
-import { mainnet as viemMainnet, sepolia as viemSepolia } from "viem/chains";
+import { sepolia as viemSepolia } from "viem/chains";
 import { defineChain, type Chain } from 'viem';
 import type { AddEthereumChainParameter } from 'viem';
 
@@ -17,46 +17,35 @@ export const ViaTestnet = defineChain({
   testnet: true,
 });
 
-export const ViaMainnet = defineChain({
-  id: 5223,  // 0x1467
-  name: 'Via Network',
-  nativeCurrency: { name: 'BTC', symbol: 'BTC', decimals: 18 },
-  rpcUrls: {
-    default: { http: ['https://via.viablockchain.dev'] }, // TODO update if needed
-    public: { http: ['https://via.viablockchain.dev'] },
-  },
-  blockExplorers: {
-    default: { name: 'Blockscout', url: 'https://blockscout.onvia.org' },
-  },
-  testnet: false,
-});
-
 // Ethereum Sepolia - extend viem's build-in with custom RPC if needed
 export const EthereumSepolia = defineChain({
   ...viemSepolia,
   rpcUrls: {
     default: {
-      http: [process.env.NEXT_PUBLIC_SEPOLIA_RPC_URL || 'https://eth-sepolia.g.alchemy.com/v2/1uiSbDzdztbtMS63fthe6Hh_oYKUImtK'],
+      http: process.env.NEXT_PUBLIC_SEPOLIA_RPC_URL ? [process.env.NEXT_PUBLIC_SEPOLIA_RPC_URL] : viemSepolia.rpcUrls.default.http,
     }
   },
 });
 
-// Ethereum Mainnet - use viem's built-in chain directly
-// Note: viemMainnet includes default public RPC URLs from Cloudflare, Ankr, etc.
-export const EthereumMainnet = viemMainnet;
+// Local Via node of regtest setup. Shares ViaTestnet's chain id, so wagmi's CHAINS cannot hold both.
+const ViaRegtest = defineChain({
+  id: ViaTestnet.id,
+  name: 'Via Network',
+  nativeCurrency: ViaTestnet.nativeCurrency,
+  rpcUrls: { default: { http: ['http://0.0.0.0:3050'] } },
+  blockExplorers: { default: { name: 'Blockscout', url: 'http://0.0.0.0:4000' } },
+});
 
-/**
- * Lookup helper used by UI/services that only have numeric chainId.
- * Keep this list in sync with exported chains
- */
-const CHAIN_MAP = new Map<number, Chain>([
-  [ViaTestnet.id, ViaTestnet],
-  [ViaMainnet.id, ViaMainnet],
-  [EthereumSepolia.id, EthereumSepolia],
-  [EthereumMainnet.id, EthereumMainnet],
-]);
+// Via chain per NEXT_PUBLIC_NETWORK value: wallet chain parameters, Via RPC calls and CSP all read it.
+export const VIA_CHAIN = { testnet4: ViaTestnet, regtest: ViaRegtest } as const;
 
-export function getViemChainById(chainId: number): Chain | undefined {
+// Chains wagmi talks to on every network: wagmi config and CSP both read this list.
+export const CHAINS = [ViaTestnet, EthereumSepolia] as const;
+
+/** Lookup helper used by UI/services that only have numeric chainId. */
+const CHAIN_MAP = new Map<number, Chain>(CHAINS.map((chain) => [chain.id, chain]));
+
+function getViemChainById(chainId: number): Chain | undefined {
   return CHAIN_MAP.get(chainId);
 }
 
@@ -64,7 +53,7 @@ export function getViemChainById(chainId: number): Chain | undefined {
  * Converts a viem Chain definition into EIP-3085 addEthereumChain parameters.
  * These params can be passed to wagmi's switchChain({ addEthereumChainParameter }).
  */
-export function chainToAddEthereumChainParameters(
+function chainToAddEthereumChainParameters(
   chain: Chain
 ): AddEthereumChainParameter {
   return {

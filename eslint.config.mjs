@@ -1,6 +1,7 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
+import unicorn from "eslint-plugin-unicorn";
 
 const eslintConfig = defineConfig([
   ...nextVitals,
@@ -10,6 +11,8 @@ const eslintConfig = defineConfig([
     ".next/**",
     "private_docs/**",
     "out/**",
+    "out-smoke/**",
+    ".wrangler/**",
     "build/**",
     "next-env.d.ts",
     "**/.turbo/**",
@@ -25,10 +28,18 @@ const eslintConfig = defineConfig([
       semi: ["error", "always"],
       "semi-style": ["error", "last"],
       "@typescript-eslint/no-explicit-any": "off",
+      "no-nested-ternary": "error",
+      "react/button-has-type": "error",
       // React Compiler rules new in eslint-plugin-react-hooks 7 flag existing effects.
       // Warn until those components are refactored. Fixing them changes runtime behaviour.
       "react-hooks/set-state-in-effect": "warn",
       "react-hooks/preserve-manual-memoization": "warn",
+    },
+  },
+  {
+    plugins: { unicorn },
+    rules: {
+      "unicorn/filename-case": ["error", { case: "kebabCase" }],
     },
   },
 ]);

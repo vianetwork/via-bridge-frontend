@@ -1,0 +1,24 @@
+{
+  "$schema": "./node_modules/konsistent/konsistent.schema.json",
+  "version": "v1",
+  "conventions": [
+    {
+      "name": "hook-exports-its-name",
+      "description": "A hook file exports the hook named after it: use-altcha.ts exports useAltcha.",
+      "paths": ["src/hooks/{name}.ts", "src/hooks/{name}.tsx"],
+      "excludeFiles": ["**/*.test.ts", "**/*.test.tsx"],
+      "must": {
+        "exportFunctions": ["${name.toCamelCase()}"]
+      }
+    },
+    {
+      "name": "ui-component-exports-its-name",
+      "description": "A ui component file exports the component named after it: dropdown-menu.tsx exports DropdownMenu.",
+      "paths": "src/components/ui/{name}.tsx",
+      "excludeFiles": ["**/*.test.tsx"],
+      "must": {
+        "exportValues": ["${name.toPascalCase()}"]
+      }
+    }
+  ]
+}

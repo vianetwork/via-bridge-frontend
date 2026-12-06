@@ -2,7 +2,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import dynamic from "next/dynamic";
+import { EvmWalletSelectorOverlay } from "@/components/wallets/evm-wallet-selector-overlay";
 import ApprovalModal from "@/components/approval-modal";
 import {
   BridgeModeTabs,
@@ -29,12 +29,6 @@ import { TOKENS } from "@/services/bridge/tokens";
 import { calculateVaultConversion, formatVaultRate } from "@/utils/vault-conversion";
 import { getWalletMetadataByRdns } from "@/utils/wallet-metadata";
 import type { TokenInfo } from "@/services/bridge/types";
-
-// Dynamic import to avoid SSR issues: the wallet selector relies on browser-only APIs
-// (injected providers / window access) and can crash during server rendering.
-const WalletsSelectorContainer = dynamic(() => import("@/components/wallets/selector-container"), {
-  ssr: false,
-});
 
 export function EthereumBridgeForm() {
   const form = useEthereumBridgeForm();
@@ -207,9 +201,9 @@ export function EthereumBridgeForm() {
             </div>
 
             {form.mode === "deposit" ? (
-              <DepositSection amount={form.amount} recipient={form.recipientAddress} onRecipientChange={form.setRecipientAddress} onSubmit={form.submitDeposit} isSubmitting={form.isSubmitting} error={form.submitError} />
+              <DepositSection amount={form.amount} recipient={form.recipientAddress} onRecipientChange={form.setRecipientAddress} onSubmit={form.submit} isSubmitting={form.isSubmitting} error={form.submitError} />
             ) : (
-              <WithdrawSection amount={form.amount} recipient={form.recipientAddress} onRecipientChange={form.setRecipientAddress} expectedReceive={expectedReceiveDisplay} onSubmit={form.submitWithdraw} isSubmitting={form.isSubmitting} />
+              <WithdrawSection amount={form.amount} recipient={form.recipientAddress} onRecipientChange={form.setRecipientAddress} expectedReceive={expectedReceiveDisplay} onSubmit={form.submit} isSubmitting={form.isSubmitting} />
             )}
 
             <div className="mt-8">
@@ -252,14 +246,9 @@ export function EthereumBridgeForm() {
         </div>
       </div>
 
-      {/* EVM Wallet Selector Modal.
-          Overlay hack: the full-screen wrapper does not capture clicks, but the modal container does. */}
+      {/* EVM Wallet Selector Modal */}
       {showEvmWalletSelector && (
-        <div style={{ position: "fixed", inset: 0, zIndex: 9999, pointerEvents: "none" }}>
-          <div style={{ pointerEvents: "auto" }}>
-            <WalletsSelectorContainer initialOpen={true} onClose={() => setShowEvmWalletSelector(false)} showTrigger={false} />
-          </div>
-        </div>
+        <EvmWalletSelectorOverlay onClose={() => setShowEvmWalletSelector(false)} />
       )}
     </div>
   );

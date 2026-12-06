@@ -1,28 +1,13 @@
 'use client';
 import * as React from 'react';
-import WalletSelector, {DetectedWallet} from './selector';
+import WalletSelector from './selector';
 import {useWalletStore, walletEvents} from '@/store/wallet-store';
 import { WALLET_METADATA_BY_RDNS} from "@/utils/wallet-metadata";
 import {eip6963Store} from "@/utils/eip6963-provider";
-import { connect, switchChain, getAccount } from '@wagmi/core';
+import { connect, switchChain, getConnection } from 'wagmi/actions';
 import { wagmiConfig} from "@/lib/wagmi/config";
 import { walletConnectForQR} from "@/lib/wagmi/walletconnect";
 import { isWalletConnectConnector } from "@/lib/wagmi/connector";
-
-export function buildDetectedWallets(availableWallets: Array<{ name: string, rdns: string, icon?: string}>): DetectedWallet[] {
-  const out: DetectedWallet[] = [];
-  for (const wallet of availableWallets) {
-    const meta = WALLET_METADATA_BY_RDNS[wallet.rdns];
-    if (!meta) continue;
-    out.push({
-      id: wallet.rdns,
-      name: meta.name ?? wallet.name,
-      description: "Detected in your browser",
-      iconUrl: wallet.icon,
-    });
-  }
-  return out;
-}
 
 export default function WalletsSelectorContainer({ initialOpen = true, onClose, showTrigger = true }: { initialOpen?: boolean; onClose?: () => void; showTrigger?: boolean}) {
   const availableWallets = useWalletStore((state) => state.availableWallets);
@@ -76,7 +61,7 @@ const onSelectWallet = async(rdns: string, detected: boolean) => {
       const connectorFn = walletConnectForQR({ projectId: NEXT_PUBLIC_WALLETCONNECT_ID});
       await connect(wagmiConfig, { connector: connectorFn});
 
-      const { getConnections } = await import('@wagmi/core');
+      const { getConnections } = await import('wagmi/actions');
       const connections = getConnections(wagmiConfig);
       // WalletConnect connector might have different ID variations
       const activeConnector = connections.find(c => 
@@ -106,11 +91,11 @@ const onSelectWallet = async(rdns: string, detected: boolean) => {
       } catch (err) {
         console.error('switchChain failed for WalletConnect, trying fallback:', err);
         // Fallback for WalletConnect wallets
-        const { addAndSwitchToViaChain } = await import('@/lib/wagmi/addAndSwitchToViaChain');
+        const { addAndSwitchToViaChain } = await import('@/lib/wagmi/add-and-switch-to-via-chain');
           switchedOk = await addAndSwitchToViaChain(activeConnector);
       }
 
-      const account = getAccount(wagmiConfig);
+      const account = getConnection(wagmiConfig);
       const address = account?.address;
       const state = useWalletStore.getState();
       state.setViaAddress(address ?? null);

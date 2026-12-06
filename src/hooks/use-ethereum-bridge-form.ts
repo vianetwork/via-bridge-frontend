@@ -4,7 +4,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useChainId, useSwitchChain } from "wagmi";
 import { toast } from "sonner";
-import { getWalletClient } from "@wagmi/core";
+import { getWalletClient } from "wagmi/actions";
 
 import { wagmiConfig } from "@/lib/wagmi/config";
 import { getAddChainParams } from "@/lib/wagmi/chains";
@@ -23,7 +23,7 @@ import { isAbortError } from "@/utils/promise";
 
 import type { BridgeMode } from "@/components/bridge/bridge-mode-tabs";
 import type { SupportedAsset } from "@/services/ethereum/config";
-import type { TransactionResult } from "@/hooks/useBridgeSubmit";
+import type { TransactionResult } from "@/hooks/use-bridge-submit";
 
 type EthereumSubmitOperation = "deposit" | "withdraw";
 
@@ -82,8 +82,7 @@ export interface UseEthereumBridgeFormResult {
   vaultMetrics: ReturnType<typeof useVaultMetrics>["metrics"];
   isLoadingVaultMetrics: boolean;
 
-  submitDeposit: () => Promise<void>;
-  submitWithdraw: () => Promise<void>;
+  submit: () => Promise<void>;
   cancelSubmit: () => void;
   isSubmitting: boolean;
   approvalOpen: boolean;
@@ -128,7 +127,7 @@ export function useEthereumBridgeForm(): UseEthereumBridgeFormResult {
   const selectedAsset = useMemo(() => SUPPORTED_ASSETS.find((a) => a.symbol === selectedAssetSymbol) || defaultAsset, [defaultAsset, selectedAssetSymbol]);
 
   const currentChainId = useChainId();
-  const { switchChainAsync, isPending } = useSwitchChain();
+  const { mutateAsync: switchChain, isPending } = useSwitchChain();
 
   const addEthereumChainParameter = useMemo(() => getAddChainParams(targetChainId), [targetChainId]);
 
@@ -140,8 +139,8 @@ export function useEthereumBridgeForm(): UseEthereumBridgeFormResult {
     const args = addEthereumChainParameter
       ? { chainId: targetChainId, addEthereumChainParameter }
       : { chainId: targetChainId };
-    await switchChainAsync(args);
-  }, [targetChainId, currentChainId, addEthereumChainParameter, switchChainAsync]);
+    await switchChain(args);
+  }, [targetChainId, currentChainId, addEthereumChainParameter, switchChain]);
 
   const { apys: aaveApys, isLoading: isLoadingApy } = useAaveData();
   const { metrics: vaultMetrics, isLoading: isLoadingVaultMetrics } = useVaultMetrics({ assetSymbol: selectedAssetSymbol, isYieldEnabled});
@@ -150,11 +149,9 @@ export function useEthereumBridgeForm(): UseEthereumBridgeFormResult {
   const balanceWalletAddress = mode === "deposit" ? (l1Address || viaAddress) : viaAddress;
   const isCorrectNetworkForBalance = mode === "deposit" ? isCorrectL1Network : isCorrectViaNetwork;
 
-  const balanceTokenAddress = mode === "deposit"
-    ? selectedAsset.addresses.sepolia
-    : isYieldEnabled
-      ? selectedAsset.vaultAddresses.via.yieldBearing
-      : selectedAsset.vaultAddresses.via.standard;
+  const viaVaults = selectedAsset.vaultAddresses.via;
+  const viaTokenAddress = isYieldEnabled ? viaVaults.yieldBearing : viaVaults.standard;
+  const balanceTokenAddress = mode === "deposit" ? selectedAsset.addresses.sepolia : viaTokenAddress;
 
   const { balance, isLoading: isLoadingBalance, refetch: refetchBalance } = useEthereumBalance({
     tokenAddress: balanceTokenAddress,
@@ -226,7 +223,8 @@ export function useEthereumBridgeForm(): UseEthereumBridgeFormResult {
     return clientToSigner(walletClient);
   }, [isAmountValid, amountError, ensureOnSourceNetwork, targetChainId]);
 
-  const submitDeposit = useCallback(async () => {
+  const submit = useCallback(async () => {
+    const isDeposit = mode === "deposit";
     const controller = new AbortController();
     abortControllerRef.current = controller;
     setIsSubmitting(true);
@@ -237,42 +235,39 @@ export function useEthereumBridgeForm(): UseEthereumBridgeFormResult {
 
       setApprovalOpen(true);
 
-      const result = await executeEthereumDeposit({
-        asset: selectedAsset,
-        amount,
-        recipientViaAddress: recipientAddress,
-        isYield: isYieldEnabled,
-        signer,
-        signal: controller.signal,
-      });
+      const request = { asset: selectedAsset, amount, isYield: isYieldEnabled, signer, signal: controller.signal };
+      const result = isDeposit
+        ? await executeEthereumDeposit({ ...request, recipientViaAddress: recipientAddress })
+        : await executeEthereumWithdraw({ ...request, recipientEthereumAddress: recipientAddress });
 
       const explorerUrl = result.l1ExplorerUrl
         ?? (route.fromNetwork.blockExplorerUrl
           ? `${route.fromNetwork.blockExplorerUrl.replace(/\/+$/, "")}/tx/${result.txHash}`
           : "#");
+      const savedExplorerUrl = explorerUrl === "#" ? undefined : explorerUrl;
 
       addLocalTransaction({
-        type: "deposit",
+        type: mode,
         amount,
         status: "Pending",
         txHash: result.txHash,
-        l1ExplorerUrl: explorerUrl === "#" ? undefined : explorerUrl,
+        ...(isDeposit ? { l1ExplorerUrl: savedExplorerUrl } : { l2ExplorerUrl: savedExplorerUrl }),
         symbol: selectedAsset.symbol,
       });
 
       setSuccessResult({
         txHash: result.txHash,
         explorerUrl,
-        type: "deposit",
+        type: mode,
         amount,
         tokenSymbol: selectedAsset.symbol,
         sourceNetworkName: route.fromNetwork.displayName,
         destinationNetworkName: route.toNetwork.displayName,
       });
 
-      toast.success("Deposit submitted", { description: `Transaction: ${result.txHash}` });
+      toast.success(isDeposit ? "Deposit submitted" : "Withdrawal submitted!", { description: `Transaction: ${result.txHash}` });
     } catch (error: unknown) {
-      const shouldRethrow = handleEthereumBridgeSubmitError(error, "deposit", setSubmitError);
+      const shouldRethrow = handleEthereumBridgeSubmitError(error, mode, setSubmitError);
       if (!shouldRethrow) return;
       throw error;
     } finally {
@@ -282,65 +277,7 @@ export function useEthereumBridgeForm(): UseEthereumBridgeFormResult {
         abortControllerRef.current = null;
       }
     }
-  }, [prepareSubmissionSigner, selectedAsset, amount, recipientAddress, isYieldEnabled, route, addLocalTransaction]);
-
-  const submitWithdraw = useCallback(async () => {
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-    setIsSubmitting(true);
-    setSubmitError(null);
-    try {
-      const signer = await prepareSubmissionSigner();
-      if (!signer) return;
-
-      setApprovalOpen(true);
-
-      const result = await executeEthereumWithdraw({
-        asset: selectedAsset,
-        amount,
-        recipientEthereumAddress: recipientAddress,
-        isYield: isYieldEnabled,
-        signer,
-        signal: controller.signal,
-      });
-
-      const explorerUrl = result.l1ExplorerUrl
-        ?? (route.fromNetwork.blockExplorerUrl
-          ? `${route.fromNetwork.blockExplorerUrl.replace(/\/+$/, "")}/tx/${result.txHash}`
-          : "#");
-
-      addLocalTransaction({
-        type: "withdraw",
-        amount,
-        status: "Pending",
-        txHash: result.txHash,
-        l2ExplorerUrl: explorerUrl === "#" ? undefined : explorerUrl,
-        symbol: selectedAsset.symbol,
-      });
-
-      setSuccessResult({
-        txHash: result.txHash,
-        explorerUrl,
-        type: "withdraw",
-        amount,
-        tokenSymbol: selectedAsset.symbol,
-        sourceNetworkName: route.fromNetwork.displayName,
-        destinationNetworkName: route.toNetwork.displayName,
-      });
-
-      toast.success("Withdrawal submitted!", { description: `Transaction: ${result.txHash}` });
-    } catch (error: unknown) {
-      const shouldRethrow = handleEthereumBridgeSubmitError(error, "withdraw", setSubmitError);
-      if (!shouldRethrow) return;
-      throw error;
-    } finally {
-      setIsSubmitting(false);
-      setApprovalOpen(false);
-      if (abortControllerRef.current === controller) {
-        abortControllerRef.current = null;
-      }
-    }
-  }, [prepareSubmissionSigner, selectedAsset, amount, recipientAddress, isYieldEnabled, route, addLocalTransaction]);
+  }, [mode, prepareSubmissionSigner, selectedAsset, amount, recipientAddress, isYieldEnabled, route, addLocalTransaction]);
 
   const cancelSubmit = useCallback(() => {
     abortControllerRef.current?.abort();
@@ -390,8 +327,7 @@ export function useEthereumBridgeForm(): UseEthereumBridgeFormResult {
     isLoadingApy,
     vaultMetrics,
     isLoadingVaultMetrics,
-    submitDeposit,
-    submitWithdraw,
+    submit,
     cancelSubmit,
     isSubmitting,
     approvalOpen,

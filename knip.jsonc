@@ -1,0 +1,7 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
+  // Optional peer of wagmi's walletConnect connector, which imports it at runtime.
+  "ignoreDependencies": ["@walletconnect/ethereum-provider"],
+  // Browsers request /sw.js by URL. Nothing imports it.
+  "ignore": ["public/sw.js"]
+}

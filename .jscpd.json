@@ -1,0 +1,10 @@
+{
+  "path": ["src"],
+  "format": ["typescript", "tsx"],
+  "crossFormats": "typescript,tsx",
+  "ignore": ["**/*.test.ts", "**/*.test.tsx"],
+  "minLines": 5,
+  "minTokens": 50,
+  "threshold": 0,
+  "failOnEmpty": true
+}
