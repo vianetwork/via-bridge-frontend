@@ -1,345 +1,198 @@
-// src/hooks/use-ethereum-bridge-form.ts
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
-import { useChainId, useSwitchChain } from "wagmi";
-import { toast } from "sonner";
-import { getWalletClient } from "wagmi/actions";
-
-import { wagmiConfig } from "@/lib/wagmi/config";
-import { getAddChainParams } from "@/lib/wagmi/chains";
-import { clientToSigner } from "@/hooks/use-ethers-signer";
-import { SUPPORTED_ASSETS } from "@/services/ethereum/config";
-import { useWalletState } from "@/hooks/use-wallet-state";
-import { useWalletStore } from "@/store/wallet-store";
-import { GetCurrentRoute } from "@/services/bridge/routes";
-import { useAaveData } from "@/hooks/use-aave-data";
-import { useVaultMetrics } from "@/hooks/use-vault-metrics";
-import { useEthereumBalance } from "@/hooks/use-ethereum-balance";
-import { executeEthereumDeposit } from "@/services/ethereum/deposit";
-import { executeEthereumWithdraw } from "@/services/ethereum/withdraw";
-import { parseTokenAmount } from "@/utils/token-amount";
-import { isAbortError } from "@/utils/promise";
-
+import { useMemo, useState } from "react";
+import { formatUnits } from "ethers";
+import { getAddress, type Address } from "viem";
+import { useConfig, useConnection, useReadContract } from "wagmi";
+import { useSwitchNetwork } from "@/hooks/use-switch-network";
+import { useRecipientWallet } from "@/components/address-field-with-wallet";
 import type { BridgeMode } from "@/components/bridge/bridge-mode-tabs";
-import type { SupportedAsset } from "@/services/ethereum/config";
-import type { TransactionResult } from "@/hooks/use-bridge-submit";
+import type { TransactionResult } from "@/components/bridge/transaction-success-dialog";
+import { useAaveData } from "@/hooks/use-aave-data";
+import { useTransfer } from "@/hooks/use-transfer";
+import { useVaultMetrics } from "@/hooks/use-vault-metrics";
+import { EthereumSepolia, ViaTestnet } from "@/lib/wagmi/chains";
+import { createSendAttempt, type ReviewedWallet } from "@/lib/wallet/send-attempt";
+import { getEvmTxExplorerUrl } from "@/services/bridge/explorer";
+import { GetCurrentRoute } from "@/services/bridge/routes";
+import { trackSentTransfer } from "@/services/bridge/sent-transfer";
+import type { BridgeRoute } from "@/services/bridge/types";
+import { ERC20_ABI } from "@/services/ethereum/abis";
+import { getAssetAddress, SUPPORTED_ASSETS, type SupportedAsset } from "@/services/ethereum/config";
+import { executeEthereumDeposit, executeEthereumWithdrawal } from "@/services/ethereum/execute";
+import { BRIDGE_CONFIG } from "@/services/config";
+import { useTransactionStore } from "@/store/transaction-store";
+import { verifyRecipientAddress } from "@/utils/address";
+import { parseAmountDraft } from "@/utils/token-amount";
 
-type EthereumSubmitOperation = "deposit" | "withdraw";
-
-function handleEthereumBridgeSubmitError(
-  error: unknown,
-  operation: EthereumSubmitOperation,
-  setSubmitError: (message: string) => void
-): boolean {
-  if (isAbortError(error)) {
-    toast.info("Transfer cancelled");
-    return false;
-  }
-
-  const title = operation === "deposit" ? "Deposit failed" : "Withdraw failed";
-  const message = error instanceof Error ? error.message : title;
-  setSubmitError(message);
-  toast.error(title, { description: message });
-  return true;
+/** Everything one USDC transfer is sent with, fixed when person submits. */
+interface Submitted {
+  route: BridgeRoute;
+  asset: SupportedAsset;
+  isYield: boolean;
+  draft: string;
+  units: bigint;
+  /** Symbol of what is sent: token for Deposit, vault's share token for Withdrawal. */
+  unit: string;
+  recipient: Address;
+  wallet: ReviewedWallet;
 }
 
-export interface UseEthereumBridgeFormResult {
-  mode: BridgeMode;
-  setMode: (mode: BridgeMode) => void;
-  toggleMode: () => void;
+const vaultOf = (vaults: { standard: string; yieldBearing: string }, isYield: boolean) => getAddress(isYield ? vaults.yieldBearing : vaults.standard);
 
-  selectedAssetSymbol: string;
-  setSelectedAssetSymbol: (symbol: string) => void;
-  selectedAsset: SupportedAsset;
-
-  isYieldEnabled: boolean;
-  setIsYieldEnabled: (enabled: boolean) => void;
-
-  amount: string;
-  setAmount: (value: string) => void;
-  inputAmount: number;
-  maxAmount: number;
-  amountUnit: string;
-  parsedAmount: ReturnType<typeof parseTokenAmount>;
-  isAmountValid: boolean;
-  amountError: string | null;
-  handleAmountChange: (value: string) => void;
-  handleMax: () => void;
-  handleSliderChange: (value: number) => void;
-
-  route: ReturnType<typeof GetCurrentRoute>;
-  isSwitchingNetwork: boolean;
-  ensureOnSourceNetwork: () => Promise<void>;
-
-  balance: string | null;
-  walletBalance: number;
-  isLoadingBalance: boolean;
-  refetchBalance: () => void;
-
-  aaveApys: Record<string, string>;
-  isLoadingApy: boolean;
-  vaultMetrics: ReturnType<typeof useVaultMetrics>["metrics"];
-  isLoadingVaultMetrics: boolean;
-
-  submit: () => Promise<void>;
-  cancelSubmit: () => void;
-  isSubmitting: boolean;
-  approvalOpen: boolean;
-  setApprovalOpen: (open: boolean) => void;
-  submitError: string | null;
-  successResult: TransactionResult | null;
-  resetSuccessResult: () => void;
-
-  recipientAddress: string;
-  setRecipientAddress: (value: string) => void;
-
-  isClaimModalOpen: boolean;
-  setClaimModalOpen: (open: boolean) => void;
-  readyWithdrawalsCount: number;
-  setReadyWithdrawalsCount: (count: number) => void;
-}
-
-export function useEthereumBridgeForm(): UseEthereumBridgeFormResult {
+export function useEthereumBridgeForm() {
   const [mode, setMode] = useState<BridgeMode>("deposit");
-
-  const defaultAsset = SUPPORTED_ASSETS.find((a) => a.active) || SUPPORTED_ASSETS[0];
+  const defaultAsset = SUPPORTED_ASSETS.find((asset) => asset.active) ?? SUPPORTED_ASSETS[0];
   const [selectedAssetSymbol, setSelectedAssetSymbol] = useState(defaultAsset.symbol);
   const [isYieldEnabled, setIsYieldEnabled] = useState(true);
-  const [amount, setAmount] = useState("");
-  const [recipientAddress, setRecipientAddress] = useState("");
-
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [approvalOpen, setApprovalOpen] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const [successResult, setSuccessResult] = useState<TransactionResult | null>(null);
-  const abortControllerRef = useRef<AbortController | null>(null);
-
+  const [draft, setDraft] = useState("");
+  const [manualRecipient, setManualRecipient] = useState<string | null>(null);
   const [isClaimModalOpen, setClaimModalOpen] = useState(false);
-  const [readyWithdrawalsCount, setReadyWithdrawalsCount] = useState(0);
 
-  const { isMetamaskConnected, isCorrectL1Network, isCorrectViaNetwork, l1Address, viaAddress } = useWalletState();
-  const { addLocalTransaction } = useWalletStore();
+  const config = useConfig();
+  const evm = useConnection();
+  const { mutate: switchChain, isPending: isSwitchingNetwork } = useSwitchNetwork();
+  const addLocalTransaction = useTransactionStore((state) => state.addLocalTransaction);
+  const removeLocalTransaction = useTransactionStore((state) => state.removeLocalTransaction);
 
+  const isDeposit = mode === "deposit";
   const route = useMemo(() => GetCurrentRoute(mode, "ethereum"), [mode]);
-  const targetChainId = route.fromNetwork.chainId!;
-
-  const selectedAsset = useMemo(() => SUPPORTED_ASSETS.find((a) => a.symbol === selectedAssetSymbol) || defaultAsset, [defaultAsset, selectedAssetSymbol]);
-
-  const currentChainId = useChainId();
-  const { mutateAsync: switchChain, isPending } = useSwitchChain();
-
-  const addEthereumChainParameter = useMemo(() => getAddChainParams(targetChainId), [targetChainId]);
-
-  const ensureOnSourceNetwork = useCallback(async () => {
-    if (!targetChainId) throw new Error("Route is missing fromNetwork.chainId");
-    // No-op if already on the correct chain/network
-    if (currentChainId === targetChainId) return;
-
-    const args = addEthereumChainParameter
-      ? { chainId: targetChainId, addEthereumChainParameter }
-      : { chainId: targetChainId };
-    await switchChain(args);
-  }, [targetChainId, currentChainId, addEthereumChainParameter, switchChain]);
+  const sourceChainId = isDeposit ? EthereumSepolia.id : ViaTestnet.id;
+  const selectedAsset = SUPPORTED_ASSETS.find((asset) => asset.symbol === selectedAssetSymbol) ?? defaultAsset;
+  const { decimals } = selectedAsset;
 
   const { apys: aaveApys, isLoading: isLoadingApy } = useAaveData();
-  const { metrics: vaultMetrics, isLoading: isLoadingVaultMetrics } = useVaultMetrics({ assetSymbol: selectedAssetSymbol, isYieldEnabled});
+  const { metrics: vaultMetrics, isLoading: isLoadingVaultMetrics } = useVaultMetrics({ assetSymbol: selectedAssetSymbol, isYieldEnabled });
 
-  const inputAmount = parseFloat(amount) || 0;
-  const balanceWalletAddress = mode === "deposit" ? (l1Address || viaAddress) : viaAddress;
-  const isCorrectNetworkForBalance = mode === "deposit" ? isCorrectL1Network : isCorrectViaNetwork;
+  // Deposit spends token on Ethereum. Withdrawal spends vault's shares on Via, which Via vault itself holds as token.
+  const viaVault = vaultOf(selectedAsset.vaultAddresses.via, isYieldEnabled);
+  const balanceRead = useReadContract({
+    abi: ERC20_ABI,
+    address: isDeposit ? getAddress(getAssetAddress(selectedAsset)) : viaVault,
+    functionName: "balanceOf",
+    args: evm.address && [evm.address],
+    chainId: sourceChainId,
+    query: { enabled: evm.address !== undefined },
+  });
+  const balanceUnits = evm.address ? balanceRead.data : undefined;
 
-  const viaVaults = selectedAsset.vaultAddresses.via;
-  const viaTokenAddress = isYieldEnabled ? viaVaults.yieldBearing : viaVaults.standard;
-  const balanceTokenAddress = mode === "deposit" ? selectedAsset.addresses.sepolia : viaTokenAddress;
+  const parsed = parseAmountDraft(draft, decimals);
+  const units = parsed.status === "valid" ? parsed.units : undefined;
+  const recipientWallet = useRecipientWallet(isDeposit ? "via" : "ethereum");
+  const recipient = manualRecipient ?? recipientWallet.address ?? "";
 
-  const { balance, isLoading: isLoadingBalance, refetch: refetchBalance } = useEthereumBalance({
-    tokenAddress: balanceTokenAddress,
-    walletAddress: balanceWalletAddress,
-    decimals: selectedAsset.decimals,
-    isOnCorrectNetwork: isCorrectNetworkForBalance,
-    isConnected: isMetamaskConnected,
+  const amountUnit = isYieldEnabled && !isDeposit ? selectedAsset.l2ValueSymbol || `v${selectedAsset.symbol}` : selectedAsset.symbol;
+  const source = {
+    isConnected: evm.address !== undefined,
+    isCorrectNetwork: evm.chainId === sourceChainId,
+  };
+
+  const transfer = useTransfer(async ({ route, asset, isYield, draft, units, unit, recipient, wallet }: Submitted, { signal, report }): Promise<TransactionResult> => {
+    const deposit = route.direction === "deposit";
+    const chainId = deposit ? EthereumSepolia.id : ViaTestnet.id;
+    const explorerUrlOf = (hash: string) => getEvmTxExplorerUrl(route.fromNetwork, hash) ?? "";
+    const rows = {
+      add: (hash: string) =>
+        addLocalTransaction({
+          type: route.direction,
+          amount: draft,
+          status: "Pending",
+          txHash: hash,
+          symbol: unit,
+          ...(deposit ? { l1ExplorerUrl: explorerUrlOf(hash) || undefined } : { l2ExplorerUrl: explorerUrlOf(hash) || undefined }),
+        }),
+      remove: removeLocalTransaction,
+    };
+    const { txHash } = await trackSentTransfer(rows, async (onSent) => {
+      const attempt = await createSendAttempt({ config, chainId, signal, reviewed: wallet });
+      try {
+        const context = { config, attempt, chainId, report, onSent };
+        const receipt = deposit
+          ? await executeEthereumDeposit(context, {
+              token: getAddress(getAssetAddress(asset)),
+              vault: vaultOf(asset.vaultAddresses.ethereum, isYield),
+              amount: units,
+              recipient,
+            })
+          : await executeEthereumWithdrawal(context, { vault: vaultOf(asset.vaultAddresses.via, isYield), shares: units, recipient });
+        return { txHash: receipt.transactionHash };
+      } finally {
+        attempt.release();
+      }
+    });
+    return {
+      txHash,
+      explorerUrl: explorerUrlOf(txHash) || "#",
+      type: route.direction,
+      amount: draft,
+      tokenSymbol: unit,
+      sourceNetworkName: route.fromNetwork.displayName,
+      destinationNetworkName: route.toNetwork.displayName,
+    };
   });
 
-  const walletBalance = balance ? parseFloat(balance) : 0;
-  const maxAmount = walletBalance || 0;
+  const validationMessage = (() => {
+    if (!source.isConnected) return "Connect your EVM wallet";
+    if (!source.isCorrectNetwork) return `Switch to ${route.fromNetwork.displayName}`;
+    if (!recipient.trim()) return "Connect wallet or enter address manually";
+    if (!verifyRecipientAddress(recipient, "evm", BRIDGE_CONFIG.defaultNetwork)) return `Enter a valid ${route.toNetwork.displayName} address`;
+    if (parsed.status === "empty") return "Enter transfer amount";
+    if (parsed.status === "invalid") return parsed.error;
+    if (balanceUnits !== undefined && parsed.units > balanceUnits) return "Amount is more than the available balance";
+    return "";
+  })();
+  const canSubmit = validationMessage === "" && units !== undefined && !transfer.isPending;
 
-  const amountUnit = (isYieldEnabled && mode === "withdraw")
-    ? (selectedAsset.l2ValueSymbol || `v${selectedAsset.symbol}`)
-    : selectedAsset.symbol;
-
-  const parsedAmount = useMemo(() => parseTokenAmount(amount, selectedAsset.decimals), [amount, selectedAsset.decimals]);
-
-  const amountError = parsedAmount.error || null;
-  const isAmountValid = parsedAmount.baseUnits !== undefined && !parsedAmount.error;
-
-  const handleAmountChange = (value: string) => {
-    // Be permissive while typing: keep only digits and a single decimal point, then truncate any extra decimals.
-    const sanitized = value.replace(/[^0-9.]/g, "");
-
-    const firstDotIndex = sanitized.indexOf(".");
-    const cleaned =
-      firstDotIndex === -1
-        ? sanitized
-        : sanitized.slice(0, firstDotIndex + 1) + sanitized.slice(firstDotIndex + 1).replace(/\./g, "");
-
-    if (!cleaned.includes(".")) {
-      setAmount(cleaned);
-      return;
-    }
-
-    const [intPart, decPart] = cleaned.split(".");
-    if (decPart && decPart.length > selectedAsset.decimals) {
-      setAmount(`${intPart}.${decPart.slice(0, selectedAsset.decimals)}`);
-      return;
-    }
-
-    setAmount(cleaned);
+  const resetForm = () => {
+    transfer.reset();
+    setDraft("");
+    setManualRecipient(null);
   };
-
-  const handleMax = () => {
-    if (!balance) return;
-    const max = Math.min(maxAmount, parseFloat(balance));
-    setAmount(max.toFixed(selectedAsset.decimals));
-  };
-
-  // AmountSlider emits the raw token amount (0..max), not a percentage.
-  const handleSliderChange = (value: number) => {
-    setAmount(value.toFixed(selectedAsset.decimals));
-  };
-
-  const prepareSubmissionSigner = useCallback(async () => {
-    if (!isAmountValid) {
-      const message = amountError || "Invalid amount";
-      setSubmitError(message);
-      toast.error("Invalid amount", { description: message });
-      return null;
-    }
-
-    await ensureOnSourceNetwork();
-
-    const walletClient = await getWalletClient(wagmiConfig, { chainId: targetChainId });
-    if (!walletClient) throw new Error("Wallet not ready");
-    return clientToSigner(walletClient);
-  }, [isAmountValid, amountError, ensureOnSourceNetwork, targetChainId]);
-
-  const submit = useCallback(async () => {
-    const isDeposit = mode === "deposit";
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-    setIsSubmitting(true);
-    setSubmitError(null);
-    try {
-      const signer = await prepareSubmissionSigner();
-      if (!signer) return;
-
-      setApprovalOpen(true);
-
-      const request = { asset: selectedAsset, amount, isYield: isYieldEnabled, signer, signal: controller.signal };
-      const result = isDeposit
-        ? await executeEthereumDeposit({ ...request, recipientViaAddress: recipientAddress })
-        : await executeEthereumWithdraw({ ...request, recipientEthereumAddress: recipientAddress });
-
-      const explorerUrl = result.l1ExplorerUrl
-        ?? (route.fromNetwork.blockExplorerUrl
-          ? `${route.fromNetwork.blockExplorerUrl.replace(/\/+$/, "")}/tx/${result.txHash}`
-          : "#");
-      const savedExplorerUrl = explorerUrl === "#" ? undefined : explorerUrl;
-
-      addLocalTransaction({
-        type: mode,
-        amount,
-        status: "Pending",
-        txHash: result.txHash,
-        ...(isDeposit ? { l1ExplorerUrl: savedExplorerUrl } : { l2ExplorerUrl: savedExplorerUrl }),
-        symbol: selectedAsset.symbol,
-      });
-
-      setSuccessResult({
-        txHash: result.txHash,
-        explorerUrl,
-        type: mode,
-        amount,
-        tokenSymbol: selectedAsset.symbol,
-        sourceNetworkName: route.fromNetwork.displayName,
-        destinationNetworkName: route.toNetwork.displayName,
-      });
-
-      toast.success(isDeposit ? "Deposit submitted" : "Withdrawal submitted!", { description: `Transaction: ${result.txHash}` });
-    } catch (error: unknown) {
-      const shouldRethrow = handleEthereumBridgeSubmitError(error, mode, setSubmitError);
-      if (!shouldRethrow) return;
-      throw error;
-    } finally {
-      setIsSubmitting(false);
-      setApprovalOpen(false);
-      if (abortControllerRef.current === controller) {
-        abortControllerRef.current = null;
-      }
-    }
-  }, [mode, prepareSubmissionSigner, selectedAsset, amount, recipientAddress, isYieldEnabled, route, addLocalTransaction]);
-
-  const cancelSubmit = useCallback(() => {
-    abortControllerRef.current?.abort();
-    setApprovalOpen(false);
-  }, []);
-
-  const resetSuccessResult = useCallback(() => {
-    setSuccessResult(null);
-    setAmount("");
-    setRecipientAddress("");
-    setSubmitError(null);
-  }, []);
-
-  const toggleMode = () => {
-    setMode(mode === "deposit" ? "withdraw" : "deposit");
-    setAmount("");
+  const changeMode = (next: BridgeMode) => {
+    setMode(next);
+    resetForm();
   };
 
   return {
     mode,
-    setMode,
-    toggleMode,
+    setMode: changeMode,
+    toggleMode: () => changeMode(isDeposit ? "withdraw" : "deposit"),
     selectedAssetSymbol,
     setSelectedAssetSymbol,
     selectedAsset,
     isYieldEnabled,
     setIsYieldEnabled,
-    amount,
-    setAmount,
-    inputAmount,
-    maxAmount,
+    draft,
+    setDraft,
+    amountError: parsed.status === "invalid" ? parsed.error : null,
+    /** Amount as number, for slider and conversion preview only. What is sent is `units`. */
+    inputAmount: units === undefined ? 0 : Number(formatUnits(units, decimals)),
+    balance: balanceUnits === undefined ? null : formatUnits(balanceUnits, decimals),
+    maxAmount: balanceUnits === undefined ? 0 : Number(formatUnits(balanceUnits, decimals)),
+    isLoadingBalance: balanceRead.isLoading,
+    handleMax: () => balanceUnits !== undefined && setDraft(formatUnits(balanceUnits, decimals)),
+    handleSliderChange: (value: number) => setDraft(value.toFixed(decimals)),
     amountUnit,
-    parsedAmount,
-    isAmountValid,
-    amountError,
-    handleAmountChange,
-    handleMax,
-    handleSliderChange,
     route,
-    isSwitchingNetwork: isPending,
-    ensureOnSourceNetwork,
-    balance,
-    walletBalance,
-    isLoadingBalance,
-    refetchBalance,
+    source,
+    isSwitchingNetwork,
+    switchToSourceNetwork: () => switchChain({ chainId: sourceChainId }),
     aaveApys,
     isLoadingApy,
     vaultMetrics,
     isLoadingVaultMetrics,
-    submit,
-    cancelSubmit,
-    isSubmitting,
-    approvalOpen,
-    setApprovalOpen,
-    submitError,
-    successResult,
-    resetSuccessResult,
-    recipientAddress,
-    setRecipientAddress,
+    manualRecipient,
+    setManualRecipient,
+    validationMessage,
+    canSubmit,
+    submit: () => {
+      if (!canSubmit || !evm.address || !evm.connector) return;
+      const wallet = { address: evm.address, connectorUid: evm.connector.uid };
+      transfer.submit({ route, asset: selectedAsset, isYield: isYieldEnabled, draft, units, unit: amountUnit, recipient: getAddress(recipient), wallet });
+    },
+    transfer,
+    resetForm,
     isClaimModalOpen,
     setClaimModalOpen,
-    readyWithdrawalsCount,
-    setReadyWithdrawalsCount,
   };
 }

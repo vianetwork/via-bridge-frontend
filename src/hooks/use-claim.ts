@@ -1,0 +1,160 @@
+"use client";
+
+import { useMemo } from "react";
+import { skipToken, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
+import axios from "axios";
+import { getAddress, isAddress, isHash, type Address } from "viem";
+import { useConfig, useConnection, useReadContracts } from "wagmi";
+import { EthereumSepolia } from "@/lib/wagmi/chains";
+import { createSendAttempt, type ReviewedWallet } from "@/lib/wallet/send-attempt";
+import { VAULT_ABI } from "@/services/ethereum/abis";
+import { SUPPORTED_ASSETS } from "@/services/ethereum/config";
+import { claimStatus, withdrawalKeyId, type ClaimStatus, type WithdrawalKey } from "@/services/ethereum/claim-status";
+import { executeEthereumClaim } from "@/services/ethereum/execute";
+import { API_BASE_URL } from "@/services/config";
+import type { Transaction } from "@/store/transaction-store";
+import { refreshAfterTransfer } from "@/utils/queries";
+
+const REFRESH_MS = 120_000;
+const CLAIM_CHAIN = EthereumSepolia.id;
+
+export interface ClaimableWithdrawal {
+  key: WithdrawalKey;
+  nonce: bigint;
+  shares: bigint;
+  receiver: Address;
+  symbol: string;
+  viaExplorerUrl?: string;
+  timestamp: number;
+}
+
+// Vaults this build knows. Backend names vault of each withdrawal, and Claim is sent only to one of these.
+const KNOWN_VAULTS = SUPPORTED_ASSETS.filter((asset) => asset.active).flatMap((asset) => Object.values(asset.vaultAddresses.ethereum).map((vault) => vault.toLowerCase()));
+
+/** USDC withdrawals in history list that carry everything Claim needs. Malformed rows and unknown vaults are left out. */
+function withdrawalsOf(transactions: Transaction[]): ClaimableWithdrawal[] {
+  return transactions.flatMap((transaction) => {
+    const { withdrawalId, withdrawalShares, withdrawalRecipient, withdrawalL1Vault, withdrawalPayloadHash } = transaction;
+    if (transaction.type !== "withdraw" || !withdrawalId || !withdrawalShares || !withdrawalRecipient || !withdrawalL1Vault || !withdrawalPayloadHash) return [];
+    if (!isAddress(withdrawalL1Vault) || !isAddress(withdrawalRecipient) || !isHash(withdrawalPayloadHash) || !/^\d+$/.test(withdrawalId) || !/^[1-9]\d*$/.test(withdrawalShares)) return [];
+    if (!KNOWN_VAULTS.includes(withdrawalL1Vault.toLowerCase())) return [];
+    return [{
+      key: { chainId: CLAIM_CHAIN, vault: getAddress(withdrawalL1Vault), payloadHash: withdrawalPayloadHash },
+      nonce: BigInt(withdrawalId),
+      shares: BigInt(withdrawalShares),
+      receiver: getAddress(withdrawalRecipient),
+      symbol: transaction.symbol ?? "USDC",
+      viaExplorerUrl: transaction.l2ExplorerUrl,
+      timestamp: transaction.timestamp,
+    }];
+  });
+}
+
+interface ReadinessRow {
+  payload_hash: string;
+  is_ready: boolean;
+  error?: string | null;
+}
+
+/** Asks backend which withdrawals vault will pay. Row with error, or no row at all, gives no answer for that withdrawal. */
+async function fetchReadiness(withdrawals: ClaimableWithdrawal[], signal: AbortSignal): Promise<Record<string, "ready" | "not_ready">> {
+  const response = await axios.post<{ success: boolean; data: ReadinessRow[] }>(
+    `${API_BASE_URL}/eth/withdrawals/readiness`,
+    { withdrawals: withdrawals.map(({ key, nonce }) => ({ payload_hash: key.payloadHash.toLowerCase(), l1_vault: key.vault, nonce: nonce.toString() })) },
+    { params: { network: "sepolia" }, signal },
+  );
+  if (!response.data?.success || !Array.isArray(response.data.data)) throw new Error("The readiness service gave no usable answer");
+  const answers = new Map(
+    response.data.data
+      .filter((row) => row && !row.error && typeof row.payload_hash === "string" && typeof row.is_ready === "boolean")
+      .map((row) => [row.payload_hash.toLowerCase(), row.is_ready] as const),
+  );
+  return Object.fromEntries(
+    withdrawals.flatMap(({ key }) => {
+      const ready = answers.get(key.payloadHash.toLowerCase());
+      return ready === undefined ? [] : [[withdrawalKeyId(key), ready ? "ready" : "not_ready"] as const];
+    }),
+  );
+}
+
+/**
+ * USDC withdrawals of history list with status of each.
+ * Claimed comes from vault, readiness from backend, and failed read of either shows as unknown, never as older answer.
+ */
+export function useClaimStatuses(transactions: Transaction[]) {
+  const withdrawals = useMemo(() => withdrawalsOf(transactions), [transactions]);
+  const ids = withdrawals.map(({ key }) => withdrawalKeyId(key));
+
+  const vault = useReadContracts({
+    contracts: withdrawals.map(({ key }) => ({
+      chainId: CLAIM_CHAIN,
+      address: key.vault,
+      abi: VAULT_ABI,
+      functionName: "withdrawalInfo" as const,
+      args: [key.payloadHash] as const,
+    })),
+    // No retry: while retry runs, older answer would be shown as current.
+    query: { refetchInterval: REFRESH_MS, enabled: withdrawals.length > 0, retry: false },
+  });
+  const readiness = useQuery({
+    queryKey: ["claim-readiness", ids],
+    queryFn: withdrawals.length > 0 ? ({ signal }) => fetchReadiness(withdrawals, signal) : skipToken,
+    refetchInterval: REFRESH_MS,
+    retry: false,
+  });
+  const claiming = useMutationState({ filters: { mutationKey: ["claim"], status: "pending" }, select: (mutation) => mutation.options.mutationKey?.[1] });
+  const proven = useMutationState({ filters: { mutationKey: ["claim"], status: "success" }, select: (mutation) => mutation.options.mutationKey?.[1] });
+
+  const statuses = new Map<string, ClaimStatus>(
+    ids.map((id, index) => {
+      const info = vault.isError ? undefined : vault.data?.[index];
+      return [id, claimStatus({
+        claimProven: proven.includes(id),
+        claimedInVault: info?.status === "success" ? info.result[0] : undefined,
+        claiming: claiming.includes(id),
+        readiness: readiness.isError ? undefined : readiness.data?.[id],
+      })];
+    }),
+  );
+
+  return {
+    withdrawals,
+    statusOf: (withdrawal: ClaimableWithdrawal): ClaimStatus => statuses.get(withdrawalKeyId(withdrawal.key)) ?? "unknown",
+    /** Whether app saw vault's claim event itself. Without it, "claimed" is what vault's record says. */
+    isClaimProven: (withdrawal: ClaimableWithdrawal): boolean => proven.includes(withdrawalKeyId(withdrawal.key)),
+    isChecking: vault.isFetching || readiness.isFetching,
+  };
+}
+
+/**
+ * Claim for one Withdrawal, kept in mutation cache under Withdrawal key.
+ * Status list reads that entry: claiming while pending, claimed once vault's event is in receipt.
+ */
+export function useClaim(withdrawal: ClaimableWithdrawal) {
+  const config = useConfig();
+  const queryClient = useQueryClient();
+  const connection = useConnection();
+  const mutationKey = ["claim", withdrawalKeyId(withdrawal.key)];
+  const mutation = useMutation({
+    mutationKey,
+    mutationFn: async (reviewed: ReviewedWallet) => {
+      const attempt = await createSendAttempt({ config, chainId: CLAIM_CHAIN, signal: new AbortController().signal, reviewed });
+      try {
+        return await executeEthereumClaim({ config, attempt, chainId: CLAIM_CHAIN, report: () => undefined }, withdrawal);
+      } finally {
+        attempt.release();
+      }
+    },
+    retry: false,
+    networkMode: "always",
+    onSettled: () => void refreshAfterTransfer(queryClient),
+  });
+  return {
+    ...mutation,
+    /** Starts Claim unless one for this Withdrawal is already on its way, from this row or another. */
+    claim: () => {
+      if (!connection.address || !connection.connector || queryClient.isMutating({ mutationKey, exact: true }) > 0) return;
+      mutation.mutate({ address: connection.address, connectorUid: connection.connector.uid });
+    },
+  };
+}

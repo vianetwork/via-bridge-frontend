@@ -1,77 +1,33 @@
-import axios from "axios";
+import axios, { isAxiosError } from "axios";
 import { API_BASE_URL } from "../config";
 
-export interface FaucetResponse {
+interface FaucetResponse {
   success: boolean;
   error?: string;
   message?: string;
-}
-
-/**
- * Request funds from the VIA testnet faucet
- * @param address - The VIA network address to receive funds
- * @param altchaToken - The Altcha verification token
- * @returns Promise<FaucetResponse>
- */
-export async function requestFaucetFunds(
-  address: string,
-  altchaToken: string,
-): Promise<FaucetResponse> {
-  try {
-    const response = await axios.post<FaucetResponse>(
-      `${API_BASE_URL}/faucet/request-tokens?address=${address}&altchaToken=${altchaToken}`,
-    );
-
-    return response.data;
-  } catch (error) {
-    console.error("Faucet request error:", error);
-    
-    if (axios.isAxiosError(error)) {
-      if (error.response) {
-        // Server responded with error status
-        const errorMessage = error.response.data?.error || error.response.data?.message || `Server error (${error.response.status})`;
-        return {
-          success: false,
-          error: errorMessage,
-        };
-      } else if (error.request) {
-        // Network error - server not reachable
-        return {
-          success: false,
-          error: `Backend server not available. Please ensure the backend is running on ${API_BASE_URL}`,
-        };
-      } else if (error.code === 'ECONNREFUSED') {
-        return {
-          success: false,
-          error: `Connection refused. Backend server is not running on ${API_BASE_URL}`,
-        };
-      }
-    }
-    
-    // Generic error
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'An unexpected error occurred',
-    };
-  }
-}
-
-export interface TransactionHashResponse {
-  success: boolean;
-  error?: string;
   data?: string;
 }
 
-export async function getTransactionHash(address: string): Promise<TransactionHashResponse> {
+/** What may be logged about failed request. Request itself carries captcha proof: it is never logged. */
+const logged = (error: unknown) => (isAxiosError(error) ? { status: error.response?.status, code: error.code } : error);
+
+/** Asks faucet to send test BTC to `address`. Rejects with faucet's reason when it says no. */
+export async function requestFaucetFunds(address: string, altchaToken: string): Promise<void> {
+  let answer: FaucetResponse;
   try {
-  const response = await axios.get<TransactionHashResponse>(
-    `${API_BASE_URL}/faucet/get-transaction-hash?address=${address}`,
-  );
-    return response.data;
+    // Deployed backend reads both values from query string.
+    ({ data: answer } = await axios.post<FaucetResponse>(`${API_BASE_URL}/faucet/request-tokens`, null, { params: { address, altchaToken } }));
   } catch (error) {
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'An unexpected error occurred',
-    };
+    console.error("Faucet request failed", logged(error));
+    const refusal = isAxiosError<FaucetResponse>(error) ? error.response?.data : undefined;
+    throw new Error(refusal?.error || refusal?.message || "The faucet could not be reached. Try again.");
   }
+  if (!answer.success) throw new Error(answer.error || answer.message || "The faucet refused the request");
+}
+
+/** Faucet's transaction for `address`, or `null` while it has none yet. Rejects when faucet cannot answer. */
+export async function getTransactionHash(address: string, signal?: AbortSignal): Promise<string | null> {
+  const { data: answer } = await axios.get<FaucetResponse>(`${API_BASE_URL}/faucet/get-transaction-hash`, { params: { address }, signal, timeout: 10_000 });
+  if (!answer.success) throw new Error(answer.error || "The faucet gave no status");
+  return answer.data || null;
 }

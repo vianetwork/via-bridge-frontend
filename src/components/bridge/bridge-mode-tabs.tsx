@@ -46,7 +46,7 @@ export function BridgeModeTabs({ mode, onModeChange, className, withdrawBadgeCou
 
   let withdrawBadgeTitle = '';
   if (showWithdrawBadge) {
-    withdrawBadgeTitle = `${withdrawBadgeCount} pending withdrawal${withdrawBadgeCount > 1 ? 's' : ''} ready to claim`;
+    withdrawBadgeTitle = `${withdrawBadgeCount} withdrawal${withdrawBadgeCount > 1 ? 's' : ''} not yet claimed`;
   }
 
   return (

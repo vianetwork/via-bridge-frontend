@@ -1,6 +1,9 @@
 // src/utils/address.ts
 import { isAddress, getAddress } from "viem";
+import * as btc from "@scure/btc-signer";
 import { SYSTEM_CONTRACTS_ADDRESSES_RANGE} from "@/services/constants";
+import { BTC_NETWORK_PARAMS } from "@/services/networks/bitcoin";
+import type { BitcoinNetwork } from "@/services/bitcoin/types";
 
 /**
  * Mask a wallet address for logging/display.
@@ -17,24 +20,16 @@ export function maskAddress(address: string, visibleStart = 6, visibleEnd = 4): 
 }
 
 /**
- * Helper to mask an array of addresses.
+ * Bitcoin Recipient must be SegWit or Taproot address of given network.
+ * Decoding checks checksum and prefix: typos and other networks' addresses fail.
  */
-export function maskAddresses(addresses: string[], visibleStart = 6, visibleEnd = 4): string[] {
-  return addresses.map((a) => maskAddress(a, visibleStart, visibleEnd));
-}
-
-/**
- * Verify a Bitcoin address (simple bech32 length/prefix check).
- * Supports bc1 (mainnet), tb1 (testnet), and bcr (regtest).
- * NOTE: This mirrors the current zod refine used in forms. Replace with a full bech32 decoded if needed later.
- */
-function verifyBitcoinAddress(address: string): boolean {
-  if (!address) return false;
-  if (address.startsWith("bc1") || address.startsWith("tb1") || address.startsWith("bcr")) {
-    const len = address.length;
-    return len >= 42 && len <= 62;
+function verifyBitcoinAddress(address: string, network: BitcoinNetwork): boolean {
+  try {
+    const decoded = btc.Address(BTC_NETWORK_PARAMS[network]).decode(address);
+    return decoded.type === "wpkh" || decoded.type === "wsh" || decoded.type === "tr";
+  } catch {
+    return false;
   }
-  return false;
 }
 
 /**
@@ -67,14 +62,8 @@ function verifyEvmAddress(address: string): boolean {
   }
 }
 
-/**
- * Verify a recipient address based on the network type
- *
- * @param address - The address to verify
- * @param networkType - The network type to verify against (evm, bitcoin)
- * @returns true if valid, otherwise false
- */
-export function verifyRecipientAddress(address: string, networkType: "bitcoin" | "evm"): boolean {
+/** Checks Recipient for destination: EVM address, or Bitcoin address of `bitcoinNetwork`. */
+export function verifyRecipientAddress(address: string, networkType: "bitcoin" | "evm", bitcoinNetwork: BitcoinNetwork): boolean {
   if (!address) return false;
-  return networkType === "bitcoin" ? verifyBitcoinAddress(address) : verifyEvmAddress(address);
+  return networkType === "bitcoin" ? verifyBitcoinAddress(address, bitcoinNetwork) : verifyEvmAddress(address);
 }

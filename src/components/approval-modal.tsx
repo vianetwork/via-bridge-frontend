@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useMemo, useId, useRef } from "react";
+import React, { useMemo, useId } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import {NetworkInfo, TokenInfo} from "@/services/bridge/types";
+import type { NetworkInfo, TokenInfo, TransferStep } from "@/services/bridge/types";
 import { TransactionSummaryCard } from "@/components/bridge/transaction-summary-card";
 import type { TransactionFeeKind } from "@/components/bridge/transaction-summary-card";
 import Image from "next/image";
@@ -23,14 +23,22 @@ type ApprovalTransactionData = {
 
 type Props = {
   open: boolean;
-  onOpenChange: (open: boolean) => void;
-  direction: "deposit" | "withdraw";
+  /** Where transfer is. "Signing" step means wallet's prompt is open. */
+  step: TransferStep;
+  /** Present only while Cancel stops transfer: before first wallet prompt. */
   onCancel?: () => void;
-  title?: string;
-  walletName?: string; // e.g. "MetaMask", "Rabby", "Xverse"
   overlay?: "transparent" | "dim";
   transactionData?: ApprovalTransactionData;
   btcPriceUsd?: number;
+};
+
+const STEP_TEXT: Record<TransferStep, { title: string; detail: string }> = {
+  Preparing: { title: "Preparing the transfer", detail: "Checking the wallet and the network. You can still cancel." },
+  SigningApprove: { title: "Waiting for approval", detail: "Open your wallet and approve the token allowance." },
+  ConfirmingApprove: { title: "Confirming the allowance", detail: "Waiting for the network. Your wallet will ask once more for the transfer itself." },
+  SigningTransfer: { title: "Waiting for approval", detail: "Open your wallet and approve this transfer." },
+  ConfirmingOrigin: { title: "Confirming the transfer", detail: "The transaction is sent. Waiting for the network to confirm it." },
+  Broadcasting: { title: "Sending the transfer", detail: "Your signature is in. Sending the transaction to the network." },
 };
 
 function TokenIcon({ isBitcoin, token, textClass }: { isBitcoin: boolean; token?: TokenInfo; textClass: string }) {
@@ -43,20 +51,10 @@ function TokenIcon({ isBitcoin, token, textClass }: { isBitcoin: boolean; token?
   return <span className={`${textClass} font-bold text-slate-900`}>{token?.symbol?.charAt(0) || "?"}</span>;
 }
 
-export default function ApprovalModal({
-                                        open,
-                                        onOpenChange,
-                                        direction, // eslint-disable-line @typescript-eslint/no-unused-vars
-                                        title = "Waiting for confirmation",
-                                        walletName = "Wallet",
-                                        onCancel,
-                                        overlay = "dim",
-                                        transactionData,
-                                        btcPriceUsd,
-                                      }: Props) {
+export default function ApprovalModal({ open, step, onCancel, overlay = "dim", transactionData, btcPriceUsd }: Props) {
+  const { title, detail } = STEP_TEXT[step];
   const titleId = useId();
   const descId = useId();
-  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
 
   // USD approximations if provided
   const fromUsd = useMemo(() => {
@@ -91,7 +89,7 @@ export default function ApprovalModal({
 
   // Format fee display - show "sats" for BTC, otherwise show token symbol or "ETH" for gas
   const formatFee = (fee: string | undefined) => {
-    if (!fee) return isBitcoin ? "0 sats" : "0";
+    if (!fee) return "—";
 
     // Ethereum bridge: keep gas placeholder text unchanged.
     if (transactionData?.networkFeeKind === "networkGas" && fee === "Estimated in wallet") return fee;
@@ -112,13 +110,8 @@ export default function ApprovalModal({
   // Overlay: dim (80% opacity) or transparent
   const overlayClass = overlay === "dim" ? "bg-black/80" : "bg-transparent";
 
-  const handleCancel = () => {
-    if (onCancel) return onCancel();
-    onOpenChange(false);
-  };
-
   return (
-    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
+    <DialogPrimitive.Root open={open} onOpenChange={(next) => !next && onCancel?.()}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className={`fixed inset-0 z-40 ${overlayClass}`} />
         <DialogPrimitive.Content className="fixed inset-0 z-50 p-4 flex items-center justify-center outline-hidden pointer-events-none" aria-labelledby={titleId} aria-describedby={descId}>
@@ -128,16 +121,7 @@ export default function ApprovalModal({
               <h2 id={titleId} className="text-[20px] leading-tight font-bold text-slate-900">
                 {title}
               </h2>
-              <p id={descId} className="mt-1 text-sm text-slate-600">Approve in {walletName}</p>
-            </div>
-
-            {/*Instruction card*/}
-            <div className="flex justify-center mb-6">
-              <div className="max-w-md w-full text-center bg-white border border-slate-200 rounded-xl px-4 py-3 shadow-[0_6px_18px_rgba(0,0,0,0.09),0_2px_6px_rgba(0,0,0,0.05)]">
-                <p className="text-[14px] font-semibold text-slate-900 leading-snug">
-                  Please open your {walletName} extension and approve this transaction to continue.
-                </p>
-              </div>
+              <p id={descId} className="mt-1 text-sm text-slate-600">{detail}</p>
             </div>
 
             {/* Scrollable body */}
@@ -195,7 +179,7 @@ export default function ApprovalModal({
                 {/*Summary*/}
                 <TransactionSummaryCard
                   amount={transactionData?.fromAmount || "0"}
-                  fee={formatFee(transactionData?.networkFee) || (isBitcoin ? "0 sats" : "0")}
+                  fee={formatFee(transactionData?.networkFee)}
                   feeKind={transactionData?.networkFeeKind || "viaVerifier"}
                   netReceive={transactionData?.toAmount || "0"}
                   unit={transactionData?.fromToken.symbol || (isBitcoin ? "BTC" : "ETH")}
@@ -240,12 +224,12 @@ export default function ApprovalModal({
                     <path d="M12 3 a9 9 0 0 1 9 9" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" />
                   </svg>
                 </div>
-                <div className="text-sm text-slate-900 font-medium flex-1 truncate">Approve in {walletName}</div>
+                <div className="text-sm text-slate-900 font-medium flex-1 truncate" aria-live="polite">{title}</div>
                 <button
                   type="button"
-                  onClick={handleCancel}
-                  ref={closeBtnRef}
-                  className="px-4 py-2 rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 transition-colors font-semibold shadow-xs focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
+                  onClick={onCancel}
+                  disabled={!onCancel}
+                  className="px-4 py-2 rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 transition-colors font-semibold shadow-xs focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Cancel
                 </button>

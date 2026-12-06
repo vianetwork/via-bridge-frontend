@@ -3,7 +3,7 @@ import { ExternalLink, Clock, CheckCircle, XCircle, RefreshCw, HelpCircle } from
 import { Fragment } from "react";
 import { formatDistanceToNow } from "date-fns";
 import { Button } from "@/components/ui/button";
-import { Transaction } from "@/store/wallet-store"; // Import Transaction type
+import type { Transaction } from "@/store/transaction-store";
 
 const PENDING = { Icon: Clock, iconClass: "text-gray-400", labelClass: "text-gray-400", label: "Pending:", text: "Transaction in mempool" };
 const PROCESSED = { Icon: CheckCircle, iconClass: "text-green-500", labelClass: "text-green-400", label: "Processed:", text: "Transaction completed successfully" };
@@ -25,6 +25,7 @@ const LEGEND = [
       { Icon: Clock, iconClass: "text-yellow-500", labelClass: "text-yellow-400", label: "CommittedToL1:", text: "Committed to L1 blockchain" },
       { Icon: Clock, iconClass: "text-orange-500", labelClass: "text-orange-400", label: "ProvedOnL1:", text: "Proof verified on L1" },
       { Icon: Clock, iconClass: "text-purple-500", labelClass: "text-purple-400", label: "ExecutedOnL1:", text: "Executed on L1 blockchain" },
+      { Icon: Clock, iconClass: "text-purple-500", labelClass: "text-purple-400", label: "Relayed:", text: "Delivered to the vault on Ethereum. Claim it to receive the funds" },
       PROCESSED,
     ],
   },
@@ -33,17 +34,10 @@ const LEGEND = [
 interface TransactionHistoryProps {
   isLoading?: boolean;
   onRefresh?: () => void;
-  transactions: Transaction[]; // Pass directly
-  excludeSymbol?: string; // Optional: exclude transactions with this symbol (e.g., 'BTC' to exclude Bitcoin transactions)
+  transactions: Transaction[];
 }
 
-export function TransactionHistory({ isLoading = false, onRefresh, transactions, excludeSymbol }: TransactionHistoryProps) {
-  // Filter out transactions by symbol if specified (e.g., exclude BTC from ETH bridge)
-  const filteredTransactions = excludeSymbol
-    ? transactions.filter(tx => (tx.symbol || 'BTC') !== excludeSymbol)
-    : transactions;
-
-
+export function TransactionHistory({ isLoading = false, onRefresh, transactions }: TransactionHistoryProps) {
   return (
     <div className="w-full">
       <div className="flex justify-between items-center mb-2">
@@ -83,7 +77,7 @@ export function TransactionHistory({ isLoading = false, onRefresh, transactions,
         </div>
       </div>
 
-      {filteredTransactions.length === 0 ? (
+      {transactions.length === 0 ? (
         <div className="py-8 text-center text-sm text-muted-foreground">
           {isLoading ? "Loading transactions..." : "No transactions yet"}
         </div>
@@ -91,20 +85,21 @@ export function TransactionHistory({ isLoading = false, onRefresh, transactions,
         <div className="border rounded-md">
           <div className="h-[150px] overflow-y-auto pr-1">
             <div className="space-y-2 p-2">
-              {filteredTransactions.map((tx) => (
+              {transactions.map((tx) => (
                 <div key={tx.id} className="flex items-start justify-between rounded-md border p-3 text-sm">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
                       {tx.status === 'ExecutedOnL2' && <Clock className="h-4 w-4 text-blue-500" />}
                       {tx.status === 'CommittedToL1' && <Clock className="h-4 w-4 text-yellow-500" />}
                       {tx.status === 'ProvedOnL1' && <Clock className="h-4 w-4 text-orange-500" />}
-                      {tx.status === 'ExecutedOnL1' && <Clock className="h-4 w-4 text-purple-500" />}
+                      {(tx.status === 'ExecutedOnL1' || tx.status === 'Relayed') && <Clock className="h-4 w-4 text-purple-500" />}
                       {tx.status === 'InProgress' && <Clock className="h-4 w-4 text-amber-500" />}
                       {tx.status === 'Pending' && <Clock className="h-4 w-4 text-gray-400" />}
                       {tx.status === 'Processed' && <CheckCircle className="h-4 w-4 text-green-500" />}
                       {tx.status === 'Failed' && <XCircle className="h-4 w-4 text-red-500" />}
 
                       <span className="font-medium capitalize">{tx.type} {tx.amount} {tx.symbol || 'BTC'}</span>
+                      {tx.status === 'Relayed' && <span className="text-xs text-purple-700">Relayed to vault</span>}
                       <span className="text-xs text-muted-foreground">
                         {formatDistanceToNow(tx.timestamp, { addSuffix: true })}
                       </span>

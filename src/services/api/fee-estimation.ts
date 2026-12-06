@@ -32,7 +32,7 @@ export async function fetchFeeEstimation(amount: number, signal?: AbortSignal): 
 
     const { success, data: fee, message } = payload;
     if (!success) throw new Error(message || "Failed to fetch fee estimation");
-    if (!Number.isFinite(fee))  throw new Error("Invalid fee estimation from server");
+    if (!Number.isSafeInteger(fee) || fee < 0) throw new Error("Invalid fee estimation from server");
     return fee;
  }
 

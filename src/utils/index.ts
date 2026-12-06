@@ -1,1 +1,1 @@
-export { maskAddress, maskAddresses } from "./address";
+export { maskAddress } from "./address";

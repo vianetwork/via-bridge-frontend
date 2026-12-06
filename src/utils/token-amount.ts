@@ -1,46 +1,34 @@
-import { parseUnits } from "ethers";
+import { isError, parseUnits } from "ethers";
 
-export interface ParsedTokenAmount {
-  raw: string;
-  normalized: string;
-  baseUnits?: bigint;
-  error?: string;
-}
+export type AmountDraft =
+  | { status: "empty" }
+  | { status: "invalid"; error: string }
+  | { status: "valid"; units: bigint };
+
+// Up to three digits, comma, exactly three digits: `1,234` reads as 1.234 or as 1234.
+const LOOKS_GROUPED = /^0*[1-9]\d{0,2},\d{3}$/;
 
 /**
- * Parses a user-entered token amount string into a structured result.
- * @param value - The raw input string (e.g., "1.5", "100", ".5")
- * @param decimals - The token's decimal places (e.g., 6 for USDC, 18 for ETH)
- * @returns Parsed result with normalized value and optional baseUnits/error
+ * Reads draft as exact base units, or says why it cannot.
+ * It never repairs text: wrong guess moves thousand times too much or too little.
  */
-export function parseTokenAmount(value: string, decimals: number): ParsedTokenAmount {
-  const raw = value.trim();
-  if (!raw) {
-    return { raw, normalized: "" };
+export function parseAmountDraft(draft: string, decimals: number): AmountDraft {
+  const text = draft.trim();
+  if (!text) return { status: "empty" };
+  if ((text.match(/[.,]/g)?.length ?? 0) > 1) return { status: "invalid", error: "Use one decimal separator" };
+  if (LOOKS_GROUPED.test(text)) {
+    return { status: "invalid", error: "Write this amount with a dot, or without a separator" };
   }
 
-  if (raw === ".") {
-    return { raw, normalized: "", error: "Invalid amount" };
-  }
-
-  if (!/^\d*\.?\d*$/.test(raw)) {
-    return { raw, normalized: "", error: "Invalid amount" };
-  }
-
-  const [, decPart] = raw.split(".");
-  if (decPart && decPart.length > decimals) {
-    return { raw, normalized: "", error: `Max ${decimals} decimals` };
-  }
-
-  const normalized = raw.endsWith(".") ? raw.slice(0, -1) : raw;
-  if (!normalized) {
-    return { raw, normalized: "" };
-  }
-
+  let units: bigint;
   try {
-    const baseUnits = parseUnits(normalized, decimals);
-    return { raw, normalized, baseUnits };
-  } catch {
-    return { raw, normalized: "", error: "Invalid amount" };
+    units = parseUnits(text.replace(",", "."), decimals);
+  } catch (error) {
+    // ethers reports nonzero digits past `decimals` as NUMERIC_FAULT and accepts extra zeros.
+    const tooPrecise = isError(error, "NUMERIC_FAULT");
+    return { status: "invalid", error: tooPrecise ? `Max ${decimals} decimals` : "Invalid amount" };
   }
+  if (units < 0n) return { status: "invalid", error: "Invalid amount" };
+  if (units === 0n) return { status: "invalid", error: "Enter an amount greater than 0" };
+  return { status: "valid", units };
 }

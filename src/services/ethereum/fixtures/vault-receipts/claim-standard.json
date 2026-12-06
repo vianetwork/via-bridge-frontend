@@ -1,0 +1,51 @@
+{
+  "id": "claim-standard",
+  "step": "claim",
+  "mode": "standard",
+  "milestone": "claim",
+  "provenance": {
+    "chainId": "11155111",
+    "blockNumber": "9918808",
+    "blockHash": "0xba27af11df23638a220b5e50af98ac60dd586671e2edc8b82818c92529f9aaad",
+    "transactionHash": "0x2f4355fb1d781890bbc4c6077dc7e7db681363dfa9b53d11fc6a4a4c7ed82017",
+    "rpc": "https://11155111.rpc.thirdweb.com",
+    "rpcMethods": [
+      "eth_getTransactionReceipt",
+      "eth_getTransactionByHash",
+      "eth_chainId"
+    ],
+    "fetchedAt": "2026-12-03T23:00:04.244Z",
+    "trimmed": "logs reduced to the WithdrawalClaimed log; other receipt fields dropped"
+  },
+  "transaction": {
+    "to": "0xdfa2de059b80dd48c6f51e1ee791241f144a7f54",
+    "selector": "0xea7157b6"
+  },
+  "status": "success",
+  "event": {
+    "name": "WithdrawalClaimed",
+    "signature": "event WithdrawalClaimed(address indexed receiver, uint256 shares, uint256 assets, uint256 exchangeRate, bytes32 indexed messageHash)",
+    "fragmentSource": "vianetwork/via-bridge-relayer@07f0bad948ec044b9059359bfec0d34798367487 src/contracts/VaultControler.ts#L495-L524",
+    "emitter": "0xDfA2De059b80DD48c6f51E1ee791241f144a7F54",
+    "emitterImplementation": "0x2dB1A7f5755c5F422D0D127e327790Bc3431b376"
+  },
+  "logs": [
+    {
+      "logIndex": "20",
+      "address": "0xdfa2de059b80dd48c6f51e1ee791241f144a7f54",
+      "topics": [
+        "0x89cc78e04888c00af7e5dd33372f5a97f282b5473a7bfe8b81c49b67be2a2392",
+        "0x000000000000000000000000855a5019f724a836356e99eb00eb17ec2a644de8",
+        "0x57cee8ad14972a162315c94e0536d30cd816499a285d07efa086bb0b05d3742d"
+      ],
+      "data": "0x000000000000000000000000000000000000000000000000000000000098968000000000000000000000000000000000000000000000000000000000009896800000000000000000000000000000000000000000000000000de0b6b3a7640000"
+    }
+  ],
+  "decodedArgs": {
+    "receiver": "0x855A5019f724A836356e99eb00eB17eC2a644De8",
+    "shares": "10000000",
+    "assets": "10000000",
+    "exchangeRate": "1000000000000000000",
+    "messageHash": "0x57cee8ad14972a162315c94e0536d30cd816499a285d07efa086bb0b05d3742d"
+  }
+}
