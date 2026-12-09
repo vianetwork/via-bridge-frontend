@@ -19,15 +19,15 @@ export class TransferUnconfirmedError extends Error {
  * Row is added when hash becomes known, moved when transfer lands under another hash, removed only on known failure.
  */
 export async function trackSentTransfer<Result extends { txHash: string }>(
-  rows: { add: (txHash: string) => void; remove: (txHash: string) => void },
+  rows: { add: (txHash: string) => void; move: (from: string, to: string) => void; remove: (txHash: string) => void },
   run: (onSent: (txHash: string) => void) => Promise<Result>,
 ): Promise<Result> {
   let sent: string | undefined;
   const record = (txHash: string) => {
     if (sent === txHash) return;
-    if (sent) rows.remove(sent);
+    if (sent) rows.move(sent, txHash);
+    else rows.add(txHash);
     sent = txHash;
-    rows.add(txHash);
   };
   try {
     const result = await run(record);

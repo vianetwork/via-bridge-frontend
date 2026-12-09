@@ -3,7 +3,13 @@ import { TransferFailedError, TransferUnconfirmedError, trackSentTransfer } from
 
 function history() {
   const listed: string[] = [];
-  return { listed, rows: { add: (hash: string) => void listed.push(hash), remove: (hash: string) => void listed.splice(listed.indexOf(hash), 1) } };
+  const writes: string[] = [];
+  const rows = {
+    add: (hash: string) => void (writes.push(`add ${hash}`), listed.push(hash)),
+    move: (from: string, to: string) => void (writes.push(`move ${to}`), listed.splice(listed.indexOf(from), 1, to)),
+    remove: (hash: string) => void (writes.push(`remove ${hash}`), listed.splice(listed.indexOf(hash), 1)),
+  };
+  return { listed, writes, rows };
 }
 
 describe("trackSentTransfer", () => {
@@ -18,13 +24,14 @@ describe("trackSentTransfer", () => {
     expect([listedWhileWaiting, listed]).toEqual([["0xsent"], ["0xsent"]]);
   });
 
-  it("moves the row when a sped-up transfer confirms under another hash", async () => {
-    const { listed, rows } = history();
+  it("moves the row in one write when a sped-up transfer confirms under another hash", async () => {
+    const { listed, writes, rows } = history();
     await trackSentTransfer(rows, async (onSent) => {
       onSent("0xsent");
       return { txHash: "0xrepriced" };
     });
     expect(listed).toEqual(["0xrepriced"]);
+    expect(writes).toEqual(["add 0xsent", "move 0xrepriced"]);
   });
 
   it("removes the row when the transfer is known to have failed", async () => {

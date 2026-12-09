@@ -1,7 +1,16 @@
 import type { Config } from "wagmi";
 import { getBytecode, getPublicClient, readContract, simulateContract } from "wagmi/actions";
-import { createWalletClient, custom, type Address, type ContractFunctionArgs, type ContractFunctionName, type ReplacementReason, type TransactionReceipt } from "viem";
-import { estimateContractGas, waitForTransactionReceipt, writeContract } from "viem/actions";
+import {
+  createWalletClient,
+  custom,
+  TransactionReceiptNotFoundError,
+  type Address,
+  type ContractFunctionArgs,
+  type ContractFunctionName,
+  type ReplacementReason,
+  type TransactionReceipt,
+} from "viem";
+import { estimateContractGas, getTransaction, getTransactionCount, getTransactionReceipt, waitForTransactionReceipt, writeContract } from "viem/actions";
 import type { SendAttempt } from "@/lib/wallet/send-attempt";
 import { TransferFailedError } from "@/services/bridge/sent-transfer";
 import type { TransferStep } from "@/services/bridge/types";
@@ -18,6 +27,8 @@ export interface SendContext {
   report: (step: TransferStep) => void;
   /** Called with hash of transfer itself as soon as wallet returns it, before confirmation. */
   onSent?: (hash: `0x${string}`) => void;
+  /** Called with nonce of that transaction once wallet's node gives it. It may never come. */
+  onNonce?: (hash: `0x${string}`, nonce: number) => void;
 }
 
 type Abi = typeof ERC20_ABI | typeof VAULT_ABI;
@@ -62,6 +73,22 @@ export async function confirmTransfer(config: Config, chainId: number, hash: `0x
 }
 
 /**
+ * True when transaction can no longer land: sender's nonce was used by another mined transaction and this one has no receipt.
+ * Unreadable answer is never proof: it throws.
+ */
+export async function isDropped(config: Config, chainId: number, { hash, from, nonce }: { hash: `0x${string}`; from: Address; nonce: number }): Promise<boolean> {
+  const client = publicClient(config, chainId);
+  if ((await getTransactionCount(client, { address: from, blockTag: "latest" })) <= nonce) return false;
+  return getTransactionReceipt(client, { hash }).then(
+    () => false,
+    (error: unknown) => {
+      if (error instanceof TransactionReceiptNotFoundError) return true;
+      throw error;
+    },
+  );
+}
+
+/**
  * One contract write: checked by simulation on chain's RPC, sent through attempt's wallet, then confirmed.
  * `signing` is reported when request is handed to wallet, never earlier.
  */
@@ -82,7 +109,11 @@ async function send<const abi extends Abi, name extends Write<abi>>(
   const hash = await writeContract(wallet, { ...request, gas } as Parameters<typeof writeContract>[1]).catch((error: unknown) => {
     throw attempt.stopped ?? error;
   });
-  if (steps === TRANSFER) context.onSent?.(hash);
+  if (steps === TRANSFER) {
+    context.onSent?.(hash);
+    // Asked of wallet's own node, which just took transaction. Not awaited: confirmation does not wait for it.
+    if (context.onNonce) getTransaction(wallet, { hash }).then(({ nonce }) => context.onNonce?.(hash, nonce), () => undefined);
+  }
   report(steps.confirming);
   return confirmTransfer(config, chainId, hash);
 }
@@ -128,8 +159,13 @@ export async function executeEthereumClaim(context: SendContext, { key, nonce, s
 }): Promise<TransactionReceipt> {
   await assertContracts(context, [key.vault]);
   const receipt = await send(context, { abi: VAULT_ABI, address: key.vault, functionName: "claimWithdrawal", args: [nonce, shares, receiver] }, TRANSFER);
-  if (!hasClaimEvent(receipt.logs, { key, receiver, shares })) {
-    throw new Error("The transaction succeeded but the vault did not record a claim for this withdrawal.");
-  }
+  assertClaimed(receipt, { key, receiver, shares });
   return receipt;
+}
+
+/** Mined Claim without vault's event paid nothing and cannot pay later: it is known failure, on live path and after reload alike. */
+export function assertClaimed(receipt: TransactionReceipt, expected: Parameters<typeof hasClaimEvent>[1]): void {
+  if (!hasClaimEvent(receipt.logs, expected)) {
+    throw new TransferFailedError("The transaction succeeded but the vault did not record a claim for this withdrawal.");
+  }
 }

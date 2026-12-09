@@ -1,4 +1,8 @@
 import { create } from "zustand";
+import { isAddress, isHash } from "viem";
+import { z } from "zod";
+import { EthereumSepolia, ViaTestnet } from "@/lib/wagmi/chains";
+import { BRIDGE_CONFIG } from "@/services/config";
 
 export type TransactionStatus =
   | "Pending"
@@ -9,11 +13,14 @@ export type TransactionStatus =
   | "ExecutedOnL1"
   | "Relayed"
   | "Processed"
-  | "Failed";
+  | "Failed"
+  // Status string this build does not know: no terminal meaning.
+  | "Unknown";
 
+/** Row of history list, reported by backend or saved here. */
 export interface Transaction {
   id: string;
-  type: "deposit" | "withdraw";
+  type: "deposit" | "withdraw" | "claim";
   amount: string;
   status: TransactionStatus;
   timestamp: number;
@@ -29,71 +36,162 @@ export interface Transaction {
   withdrawalPayloadHash?: string;
 }
 
-const STORAGE_KEY = "wallet_local_transactions";
+/** Largest time a JavaScript date holds, in milliseconds (ECMAScript TimeClip). */
+export const MAX_DATE_MS = 8_640_000_000_000_000;
 
-function readStored(): Transaction[] {
-  if (typeof window === "undefined") return [];
+const lower = (value: string) => value.toLowerCase();
+export const evmHash = z.string().refine((value) => isHash(value));
+/** Bitcoin txid as 64 hex characters, either letter case. Byte order is explorer's. */
+export const bitcoinTxid = z.hash("sha256");
+const evmAddress = z.string().refine((value) => isAddress(value, { strict: false }));
+const common = {
+  // Storage key of row: chain and first hash. Stays when transfer moves to another hash.
+  id: z.string(),
+  amount: z.string().regex(/^\d+(\.\d+)?$/),
+  symbol: z.string().min(1),
+  timestamp: z.int().min(0).max(MAX_DATE_MS),
+};
+const evm = { ...common, chainId: z.literal([ViaTestnet.id, EthereumSepolia.id]), hash: evmHash.transform(lower), from: evmAddress };
+// Loose: fields a newer build adds survive an update by this one.
+const savedRow = z.union([
+  z.looseObject({ ...common, type: z.literal("deposit"), chainId: z.undefined().optional(), hash: bitcoinTxid.transform(lower), from: z.string().min(1) }),
+  z.looseObject({ ...evm, type: z.enum(["deposit", "withdraw"]) }),
+  z.looseObject({
+    ...evm,
+    type: z.literal("claim"),
+    chainId: z.literal(EthereumSepolia.id),
+    // Read from node after sending. Proves a dropped Claim once the sender's mined count passes it.
+    nonce: z.int().nonnegative().optional(),
+    claim: z.looseObject({ vault: evmAddress, payloadHash: evmHash, receiver: evmAddress, shares: z.string().regex(/^\d+$/) }),
+    // Vault's claim event was seen in receipt of `hash`.
+    claimed: z.literal(true).optional(),
+  }),
+]);
+
+/** Transfer or Claim sent from this browser, saved until backend reports it or it is known to have failed. Claims stay: backend never reports them. */
+export type SavedRow = z.infer<typeof savedRow>;
+// Known fields only: loose rows also carry an index signature, which `Omit` would collapse to.
+type WithoutKeys<Row> = Row extends unknown ? { [K in keyof Row as string extends K ? never : Exclude<K, "id" | "timestamp">]: Row[K] } : never;
+type NewRow = WithoutKeys<z.input<typeof savedRow>>;
+/** What later reads add to row, or hash that sped-up transfer confirmed under. */
+type RowChange = { hash?: string; nonce?: number; claimed?: true };
+
+// Version is in key: older build never reads or overwrites newer layout.
+// Network is in key: regtest shares Via testnet's chain id, and Bitcoin rows name no chain.
+const PREFIX = `via-bridge.history.v1:${BRIDGE_CONFIG.defaultNetwork}:`;
+const keyOf = (row: Pick<SavedRow, "id">) => PREFIX + row.id;
+const isRow = (chainId: number | undefined, hash: string) => (row: SavedRow) => row.chainId === chainId && row.hash === hash.toLowerCase();
+
+function parse(value: unknown): SavedRow | undefined {
+  const parsed = savedRow.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
+}
+
+/** Storage that throws (blocked site data, quota) is logged, and the change lives in this page only. */
+function attempt<T>(action: () => T): T | undefined {
   try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    const rows: unknown = stored ? JSON.parse(stored) : [];
-    // Value written by older version or by hand may be anything.
-    return Array.isArray(rows) ? rows.filter((row) => typeof row?.txHash === "string") : [];
+    return action();
   } catch (error) {
-    console.error("Failed to load transactions from localStorage:", error);
-    return [];
+    console.error("Browser storage of transfer history failed:", error);
+    return undefined;
   }
 }
 
-function writeStored(transactions: Transaction[]): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(transactions));
-  } catch (error) {
-    console.error("Failed to save transactions to localStorage:", error);
-  }
+const write = (row: SavedRow) => attempt(() => localStorage.setItem(keyOf(row), JSON.stringify(row)));
+const read = (key: string) => attempt(() => parse(JSON.parse(localStorage.getItem(key) ?? "null")));
+
+function readAll(): SavedRow[] {
+  const keys = attempt(() => Object.keys(localStorage).filter((key) => key.startsWith(PREFIX))) ?? [];
+  // Value under wrong key is copy of another row, not row of its own.
+  return keys.flatMap((key) => {
+    const row = read(key);
+    return row && keyOf(row) === key ? [row] : [];
+  });
 }
 
 interface TransactionState {
-  /** Transfers sent from this browser that backend does not report yet. */
-  localTransactions: Transaction[];
-  loadLocalTransactions: () => void;
-  addLocalTransaction: (transaction: Omit<Transaction, "id" | "timestamp">) => void;
-  /** Forgets local row of transfer known to have failed. */
-  removeLocalTransaction: (txHash: string) => void;
-  /** Sped-up transfer confirmed under another hash: its row and explorer links follow. */
-  moveLocalTransaction: (from: string, to: string) => void;
-  /** Forgets local rows backend now reports. */
-  dropLocalTransactions: (reported: Pick<Transaction, "txHash">[]) => void;
+  saved: SavedRow[];
+  /** Saved rows were read. Before that, absence of row proves nothing. */
+  loaded: boolean;
+  load: () => void;
+  add: (row: NewRow) => void;
+  /**
+   * Adds what is learned to row, or moves it to hash it confirmed under: one write.
+   * Builds on stored row, so what another tab saved or removed before this read is kept.
+   */
+  update: (chainId: number | undefined, hash: string, change: RowChange) => void;
+  /** Forgets row of transfer known to have failed. */
+  remove: (chainId: number | undefined, hash: string) => void;
+  /** Forgets rows backend now reports with status this build knows. */
+  dropReported: (reported: Pick<Transaction, "txHash" | "status">[]) => void;
 }
 
-export const useTransactionStore = create<TransactionState>((set, get) => ({
-  localTransactions: [],
-  loadLocalTransactions: () => set({ localTransactions: readStored() }),
-  addLocalTransaction: (transaction) => {
-    // One row per hash: transfer in progress and observer of its hash may both record it.
-    if (get().localTransactions.some((listed) => listed.txHash === transaction.txHash)) return;
-    const localTransactions = [{ ...transaction, id: transaction.txHash, timestamp: Date.now() }, ...get().localTransactions];
-    writeStored(localTransactions);
-    set({ localTransactions });
-  },
-  removeLocalTransaction: (txHash) => get().dropLocalTransactions([{ txHash }]),
-  moveLocalTransaction: (from, to) => {
-    const listed = get().localTransactions.find((transaction) => transaction.txHash === from);
-    if (!listed || from === to) return;
-    get().removeLocalTransaction(from);
-    get().addLocalTransaction({
-      ...listed,
-      txHash: to,
-      l1ExplorerUrl: listed.l1ExplorerUrl?.replace(from, to),
-      l2ExplorerUrl: listed.l2ExplorerUrl?.replace(from, to),
-    });
-  },
-  dropLocalTransactions: (reported) => {
-    const hashes = new Set(reported.map((transaction) => transaction.txHash));
-    const localTransactions = get().localTransactions.filter((transaction) => !hashes.has(transaction.txHash));
-    if (localTransactions.length === get().localTransactions.length) return;
-    writeStored(localTransactions);
-    set({ localTransactions });
-  },
-}));
+export const useTransactionStore = create<TransactionState>((set, get) => {
+  /** Row as storage holds it now, since another tab may have moved or removed it. `null`: removed. */
+  const latest = (listed: SavedRow): SavedRow | null => {
+    const stored = attempt(() => localStorage.getItem(keyOf(listed)));
+    if (stored === null) return null;
+    return (stored && attempt(() => parse(JSON.parse(stored)))) || listed;
+  };
+  const adopt = (row: SavedRow) => set({ saved: get().saved.map((each) => (each.id === row.id ? row : each)) });
+  const forget = (gone: SavedRow) => {
+    attempt(() => localStorage.removeItem(keyOf(gone)));
+    set({ saved: get().saved.filter((row) => row.id !== gone.id) });
+  };
+  return {
+    saved: [],
+    loaded: false,
+    load: () => set({ saved: readAll(), loaded: true }),
+    add: (input) => {
+      const hash = input.hash.toLowerCase();
+      if (get().saved.some(isRow(input.chainId, hash))) return;
+      const row = parse({ ...input, id: `${input.chainId ?? "bitcoin"}:${hash}`, timestamp: Date.now() });
+      if (!row) return console.error("Transfer was not saved: its row has an impossible shape");
+      write(row);
+      set({ saved: [row, ...get().saved] });
+    },
+    update: (chainId, hash, change) => {
+      const listed = get().saved.find(isRow(chainId, hash));
+      if (!listed) return;
+      const current = latest(listed);
+      if (!current) return forget(listed);
+      // Another tab moved row to newer hash: what was learned about old hash no longer applies.
+      if (current.hash !== listed.hash) return adopt(current);
+      const row = parse({ ...current, ...change });
+      if (!row) return;
+      write(row);
+      adopt(row);
+    },
+    remove: (chainId, hash) => {
+      const listed = get().saved.find(isRow(chainId, hash));
+      if (!listed) return;
+      const current = latest(listed);
+      // Failure of old hash says nothing about newer hash another tab moved row to.
+      if (current && current.hash !== listed.hash) return adopt(current);
+      forget(listed);
+    },
+    dropReported: (reported) => {
+      const hashes = new Set(reported.filter(({ status }) => status !== "Unknown").map(({ txHash }) => txHash.toLowerCase()));
+      get().saved.filter((row) => row.type !== "claim" && hashes.has(row.hash)).forEach(forget);
+    },
+  };
+});
 
-export const isBitcoinTransaction = (transaction: Transaction) => (transaction.symbol ?? "BTC") === "BTC";
+// Another tab saved or removed row: read rows again.
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event) => {
+    if (event.key === null || event.key.startsWith(PREFIX)) useTransactionStore.getState().load();
+  });
+}
+
+/** What `trackSentTransfer` saves for one transfer sent on `chainId` (Bitcoin: undefined). */
+export function savedRowsOf(chainId: number | undefined, rowAt: (hash: string) => NewRow) {
+  const store = useTransactionStore.getState;
+  return {
+    add: (hash: string) => store().add(rowAt(hash)),
+    move: (from: string, to: string) => store().update(chainId, from, { hash: to }),
+    remove: (hash: string) => store().remove(chainId, hash),
+  };
+}
+
+export const isBitcoinTransaction = (transaction: Pick<Transaction, "symbol">) => (transaction.symbol ?? "BTC") === "BTC";

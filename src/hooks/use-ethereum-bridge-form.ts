@@ -21,7 +21,7 @@ import { ERC20_ABI } from "@/services/ethereum/abis";
 import { getAssetAddress, SUPPORTED_ASSETS, type SupportedAsset } from "@/services/ethereum/config";
 import { executeEthereumDeposit, executeEthereumWithdrawal } from "@/services/ethereum/execute";
 import { BRIDGE_CONFIG } from "@/services/config";
-import { useTransactionStore } from "@/store/transaction-store";
+import { savedRowsOf } from "@/store/transaction-store";
 import { verifyRecipientAddress } from "@/utils/address";
 import { parseAmountDraft } from "@/utils/token-amount";
 
@@ -52,8 +52,6 @@ export function useEthereumBridgeForm() {
   const config = useConfig();
   const evm = useConnection();
   const { mutate: switchChain, isPending: isSwitchingNetwork } = useSwitchNetwork();
-  const addLocalTransaction = useTransactionStore((state) => state.addLocalTransaction);
-  const removeLocalTransaction = useTransactionStore((state) => state.removeLocalTransaction);
 
   const isDeposit = mode === "deposit";
   const route = useMemo(() => GetCurrentRoute(mode, "ethereum"), [mode]);
@@ -91,18 +89,7 @@ export function useEthereumBridgeForm() {
     const deposit = route.direction === "deposit";
     const chainId = deposit ? EthereumSepolia.id : ViaTestnet.id;
     const explorerUrlOf = (hash: string) => getEvmTxExplorerUrl(route.fromNetwork, hash) ?? "";
-    const rows = {
-      add: (hash: string) =>
-        addLocalTransaction({
-          type: route.direction,
-          amount: draft,
-          status: "Pending",
-          txHash: hash,
-          symbol: unit,
-          ...(deposit ? { l1ExplorerUrl: explorerUrlOf(hash) || undefined } : { l2ExplorerUrl: explorerUrlOf(hash) || undefined }),
-        }),
-      remove: removeLocalTransaction,
-    };
+    const rows = savedRowsOf(chainId, (hash) => ({ type: route.direction, chainId, hash, from: wallet.address, amount: formatUnits(units, asset.decimals), symbol: unit }));
     const { txHash } = await trackSentTransfer(rows, async (onSent) => {
       const attempt = await createSendAttempt({ config, chainId, signal, reviewed: wallet });
       try {

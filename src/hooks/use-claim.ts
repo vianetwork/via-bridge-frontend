@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { skipToken, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
-import { getAddress, isAddress, isHash, type Address } from "viem";
+import { formatUnits, getAddress, isAddress, isHash, type Address } from "viem";
 import { useConfig, useConnection, useReadContracts } from "wagmi";
 import { EthereumSepolia } from "@/lib/wagmi/chains";
 import { createSendAttempt, type ReviewedWallet } from "@/lib/wallet/send-attempt";
@@ -12,7 +12,9 @@ import { SUPPORTED_ASSETS } from "@/services/ethereum/config";
 import { claimStatus, withdrawalKeyId, type ClaimStatus, type WithdrawalKey } from "@/services/ethereum/claim-status";
 import { executeEthereumClaim } from "@/services/ethereum/execute";
 import { API_BASE_URL } from "@/services/config";
-import type { Transaction } from "@/store/transaction-store";
+import { trackSentTransfer } from "@/services/bridge/sent-transfer";
+import { TOKENS } from "@/services/bridge/tokens";
+import { savedRowsOf, useTransactionStore, type SavedRow, type Transaction } from "@/store/transaction-store";
 import { refreshAfterTransfer } from "@/utils/queries";
 
 const REFRESH_MS = 120_000;
@@ -103,19 +105,24 @@ export function useClaimStatuses(transactions: Transaction[]) {
     retry: false,
   });
   const claiming = useMutationState({ filters: { mutationKey: ["claim"], status: "pending" }, select: (mutation) => mutation.options.mutationKey?.[1] });
-  const proven = useMutationState({ filters: { mutationKey: ["claim"], status: "success" }, select: (mutation) => mutation.options.mutationKey?.[1] });
+  const claimRows = useClaimRows();
+  const loaded = useTransactionStore((state) => state.loaded);
 
   const statuses = new Map<string, ClaimStatus>(
     ids.map((id, index) => {
       const info = vault.isError ? undefined : vault.data?.[index];
+      const saved = claimRows.filter((row) => claimKeyId(row) === id);
+      // Before saved claims are read, a Claim on its way may be missing: nothing is offered yet.
+      if (!loaded) return [id, "unknown"];
       return [id, claimStatus({
-        claimProven: proven.includes(id),
+        claimProven: saved.some((row) => row.claimed),
         claimedInVault: info?.status === "success" ? info.result[0] : undefined,
-        claiming: claiming.includes(id),
+        claiming: claiming.includes(id) || saved.length > 0,
         readiness: readiness.isError ? undefined : readiness.data?.[id],
       })];
     }),
   );
+  const proven = claimRows.filter((row) => row.claimed).map(claimKeyId);
 
   return {
     withdrawals,
@@ -126,9 +133,18 @@ export function useClaimStatuses(transactions: Transaction[]) {
   };
 }
 
+type ClaimRow = Extract<SavedRow, { type: "claim" }>;
+const claimKeyId = (row: ClaimRow) => withdrawalKeyId({ chainId: row.chainId, vault: getAddress(row.claim.vault), payloadHash: row.claim.payloadHash as `0x${string}` });
+
+/** Saved Claims of every account: Claim is open to anyone, so one on its way locks its Withdrawal whoever sent it. */
+function useClaimRows(): ClaimRow[] {
+  const saved = useTransactionStore((state) => state.saved);
+  return useMemo(() => saved.filter((row): row is ClaimRow => row.type === "claim"), [saved]);
+}
+
 /**
- * Claim for one Withdrawal, kept in mutation cache under Withdrawal key.
- * Status list reads that entry: claiming while pending, claimed once vault's event is in receipt.
+ * Claim for one Withdrawal, saved as history row once its hash is known, and kept in mutation cache under Withdrawal key while it runs.
+ * Status list reads both: claiming while either exists, claimed once vault's event is in receipt.
  */
 export function useClaim(withdrawal: ClaimableWithdrawal) {
   const config = useConfig();
@@ -138,12 +154,29 @@ export function useClaim(withdrawal: ClaimableWithdrawal) {
   const mutation = useMutation({
     mutationKey,
     mutationFn: async (reviewed: ReviewedWallet) => {
-      const attempt = await createSendAttempt({ config, chainId: CLAIM_CHAIN, signal: new AbortController().signal, reviewed });
-      try {
-        return await executeEthereumClaim({ config, attempt, chainId: CLAIM_CHAIN, report: () => undefined }, withdrawal);
-      } finally {
-        attempt.release();
-      }
+      const { key, shares, receiver, symbol } = withdrawal;
+      const rows = savedRowsOf(CLAIM_CHAIN, (hash) => ({
+        type: "claim",
+        chainId: CLAIM_CHAIN,
+        hash,
+        from: reviewed.address,
+        amount: formatUnits(shares, TOKENS[symbol]?.decimals ?? 6),
+        symbol,
+        claim: { vault: key.vault, payloadHash: key.payloadHash, receiver, shares: shares.toString() },
+      }));
+      const { update } = useTransactionStore.getState();
+      const onNonce = (hash: string, nonce: number) => update(CLAIM_CHAIN, hash, { nonce });
+      const { txHash } = await trackSentTransfer(rows, async (onSent) => {
+        const attempt = await createSendAttempt({ config, chainId: CLAIM_CHAIN, signal: new AbortController().signal, reviewed });
+        try {
+          const receipt = await executeEthereumClaim({ config, attempt, chainId: CLAIM_CHAIN, report: () => undefined, onSent, onNonce }, withdrawal);
+          return { txHash: receipt.transactionHash };
+        } finally {
+          attempt.release();
+        }
+      });
+      // After move: row is under hash Claim confirmed under.
+      update(CLAIM_CHAIN, txHash, { claimed: true });
     },
     retry: false,
     networkMode: "always",
@@ -153,7 +186,9 @@ export function useClaim(withdrawal: ClaimableWithdrawal) {
     ...mutation,
     /** Starts Claim unless one for this Withdrawal is already on its way, from this row or another. */
     claim: () => {
-      if (!connection.address || !connection.connector || queryClient.isMutating({ mutationKey, exact: true }) > 0) return;
+      const { loaded, saved } = useTransactionStore.getState();
+      const onItsWay = saved.some((row) => row.type === "claim" && claimKeyId(row) === mutationKey[1]);
+      if (!connection.address || !connection.connector || !loaded || onItsWay || queryClient.isMutating({ mutationKey, exact: true }) > 0) return;
       mutation.mutate({ address: connection.address, connectorUid: connection.connector.uid });
     },
   };

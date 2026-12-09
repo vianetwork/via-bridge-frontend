@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { mapEthApiTransactionsToAppFormat, matchingRelay } from "./transactions";
+import { mapApiTransactionsToAppFormat, mapEthApiTransactionsToAppFormat, matchingRelay } from "./transactions";
 
 // Services read build's settings when they load.
 vi.hoisted(() => {
@@ -36,7 +36,7 @@ const relay = {
 
 describe("matchingRelay", () => {
   it("accepts a relay of the same vault, nonce, receiver and amount, whatever the letter case", () => {
-    expect(matchingRelay(withdrawal, relay)).toBe(relay);
+    expect(matchingRelay(withdrawal, relay)).toMatchObject({ transaction_hash: relay.transaction_hash });
   });
 
   it.each([
@@ -58,7 +58,7 @@ describe("matchingRelay", () => {
 
 describe("a USDC withdrawal in the history", () => {
   const statusOf = (execution: typeof relay | null) =>
-    mapEthApiTransactionsToAppFormat({ deposits: [], withdrawals: [{ l2_withdrawal: withdrawal, l1_execution: execution }] })[0].status;
+    mapEthApiTransactionsToAppFormat({ deposits: [], withdrawals: [{ l2_withdrawal: withdrawal, l1_execution: execution }] }).transactions[0].status;
 
   it("is left out when its row is malformed, without taking the other rows with it", () => {
     const rows = mapEthApiTransactionsToAppFormat({
@@ -71,7 +71,7 @@ describe("a USDC withdrawal in the history", () => {
         { l2_withdrawal: withdrawal, l1_execution: null },
       ],
     });
-    expect(rows.map((row) => row.txHash)).toEqual([withdrawal.transaction_hash]);
+    expect(rows.transactions.map((row) => row.txHash)).toEqual([withdrawal.transaction_hash]);
   });
 
   it("stays listed, without relay, when its relay row is malformed", () => {
@@ -80,12 +80,12 @@ describe("a USDC withdrawal in the history", () => {
       deposits: [],
       withdrawals: malformed.map((l1_execution) => ({ l2_withdrawal: withdrawal, l1_execution })),
     });
-    expect(rows.map((row) => row.status)).toEqual(["ExecutedOnL2", "ExecutedOnL2"]);
+    expect(rows.transactions.map((row) => row.status)).toEqual(["ExecutedOnL2", "ExecutedOnL2"]);
   });
 
   it("is listed, with one hash, whatever letter case the backend sends its addresses in", () => {
     const hashOf = (change: object) => {
-      const [row] = mapEthApiTransactionsToAppFormat({ deposits: [], withdrawals: [{ l2_withdrawal: { ...withdrawal, ...change }, l1_execution: null }] });
+      const { transactions: [row] } = mapEthApiTransactionsToAppFormat({ deposits: [], withdrawals: [{ l2_withdrawal: { ...withdrawal, ...change }, l1_execution: null }] });
       return "withdrawalPayloadHash" in row ? row.withdrawalPayloadHash : undefined;
     };
     const mixed = STANDARD_VAULT.replace("DfA2", "dFa2");
@@ -94,7 +94,7 @@ describe("a USDC withdrawal in the history", () => {
   });
 
   it("names its amount by the vault's share token", () => {
-    const symbolOf = (l1_vault: string) => mapEthApiTransactionsToAppFormat({ deposits: [], withdrawals: [{ l2_withdrawal: { ...withdrawal, l1_vault }, l1_execution: null }] })[0].symbol;
+    const symbolOf = (l1_vault: string) => mapEthApiTransactionsToAppFormat({ deposits: [], withdrawals: [{ l2_withdrawal: { ...withdrawal, l1_vault }, l1_execution: null }] }).transactions[0].symbol;
     expect([symbolOf(STANDARD_VAULT), symbolOf(YIELD_VAULT)]).toEqual(["USDC", "vUSDC"]);
   });
 
@@ -102,5 +102,60 @@ describe("a USDC withdrawal in the history", () => {
     expect(statusOf(relay)).toBe("Relayed");
     expect(statusOf({ ...relay, l1_vault: YIELD_VAULT })).toBe("ExecutedOnL2");
     expect(statusOf(null)).toBe("ExecutedOnL2");
+  });
+});
+
+describe("a USDC history row", () => {
+  it("is left out when its timestamp is past what a date holds, and the history says it is partial", () => {
+    const history = mapEthApiTransactionsToAppFormat({
+      deposits: [],
+      withdrawals: [
+        { l2_withdrawal: { ...withdrawal, block_timestamp: "8640000000000" }, l1_execution: null },
+        { l2_withdrawal: { ...withdrawal, block_timestamp: "8640000000001" }, l1_execution: null },
+        { l2_withdrawal: { ...withdrawal, transaction_hash: "0x34" }, l1_execution: null },
+        { l2_withdrawal: { ...withdrawal, block_timestamp: "1.5" }, l1_execution: null },
+      ],
+    });
+    expect(history.transactions).toHaveLength(1);
+    expect(history.partial).toBe(true);
+  });
+});
+
+describe("a Bitcoin history row", () => {
+  const TXID = "ab".repeat(32);
+  const VIA_HASH = `0x${"cd".repeat(32)}`;
+  const deposit = { status: "Processed", block_number: 1, l2_receiver: "", value: 100_000, l1_tx_id: TXID, l2_tx_hash: VIA_HASH, created_at: 1_700_000_000 };
+  const btcWithdrawal = { status: "Processed", l2_sender: "", l1_receiver: "", amount: "100000", block_number: 1, created_at: 1_700_000_000, l2_tx_hash: VIA_HASH, bridge_withdrawal: { tx_id: TXID } };
+  const deposits = (...changes: object[]) => mapApiTransactionsToAppFormat({ deposits: changes.map((change) => ({ ...deposit, ...change })), withdrawals: [] });
+
+  it.each([
+    ["at the largest time a date holds", { created_at: 8_640_000_000_000 }, 1],
+    ["one second past it", { created_at: 8_640_000_000_001 }, 0],
+    ["at zero", { created_at: 0 }, 1],
+    ["before zero", { created_at: -1 }, 0],
+    ["with a fractional time", { created_at: 1.5 }, 0],
+    ["with a txid of 63 characters", { l1_tx_id: TXID.slice(1) }, 0],
+    ["with a txid that is no hex", { l1_tx_id: "zz".repeat(32) }, 0],
+    ["with a numeric status", { status: 3 }, 0],
+    ["with a null status", { status: null }, 0],
+    ["with a negative amount", { value: -1 }, 0],
+  ])("is listed %s only when valid", (_name, change, listed) => {
+    expect(deposits(change).transactions).toHaveLength(listed);
+  });
+
+  it("keeps a status this build does not know, with no terminal meaning", () => {
+    expect(deposits({ status: "Reorganised" }).transactions[0].status).toBe("Unknown");
+  });
+
+  it("leaves out only the link when its Via hash or payout is malformed or missing", () => {
+    expect(deposits({ l2_tx_hash: "" }).transactions[0]).toMatchObject({ txHash: TXID, l2ExplorerUrl: undefined });
+    const withdrawals = mapApiTransactionsToAppFormat({ deposits: [], withdrawals: [{ ...btcWithdrawal, bridge_withdrawal: null }, { ...btcWithdrawal, bridge_withdrawal: { tx_id: 5 } }] });
+    expect(withdrawals.transactions.map((row) => row.l1ExplorerUrl)).toEqual([undefined, undefined]);
+    expect(withdrawals.partial).toBe(false);
+  });
+
+  it("says the history is partial when every row is malformed, never that it is empty", () => {
+    const history = deposits({ l1_tx_id: "" }, { created_at: "soon" });
+    expect(history).toEqual({ transactions: [], partial: true });
   });
 });

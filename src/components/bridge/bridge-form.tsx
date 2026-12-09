@@ -25,7 +25,7 @@ import { TransferUnconfirmedError, trackSentTransfer } from "@/services/bridge/s
 import { executeViaWithdrawal } from "@/services/bridge/withdraw";
 import { BRIDGE_CONFIG } from "@/services/config";
 import { FEE_RESERVE_SATS, L1_BTC_DECIMALS, MIN_DEPOSIT_SATS, MIN_WITHDRAW_SATS } from "@/services/constants";
-import { useTransactionStore } from "@/store/transaction-store";
+import { savedRowsOf } from "@/store/transaction-store";
 import { verifyRecipientAddress } from "@/utils/address";
 import { parseAmountDraft } from "@/utils/token-amount";
 import {
@@ -73,8 +73,6 @@ export function BridgeForm({ initialMode = "deposit", className }: BridgeFormPro
   const evm = useConnection();
   const { mutate: switchChain } = useSwitchNetwork();
   const bitcoin = useBitcoinWallet();
-  const addLocalTransaction = useTransactionStore((state) => state.addLocalTransaction);
-  const removeLocalTransaction = useTransactionStore((state) => state.removeLocalTransaction);
 
   const route = useMemo(() => GetCurrentRoute(mode), [mode]);
   const unit = route.token.symbol;
@@ -96,31 +94,23 @@ export function BridgeForm({ initialMode = "deposit", className }: BridgeFormPro
   const transfer = useTransfer(async ({ route, draft, sats, recipient, bitcoinAccount, evmWallet }: Submitted, { signal, report }) => {
     const deposit = route.direction === "deposit";
     const explorerUrlOf = (hash: string) => sourceExplorerUrl(route, hash);
-    const rows = {
-      add: (hash: string) =>
-        addLocalTransaction({
-          type: route.direction,
-          amount: draft,
-          status: "Pending",
-          txHash: hash,
-          symbol: route.token.symbol,
-          ...(deposit ? { l1ExplorerUrl: explorerUrlOf(hash) } : { l2ExplorerUrl: explorerUrlOf(hash) }),
-        }),
-      remove: removeLocalTransaction,
-    };
-    const { txHash } = await trackSentTransfer(rows, async (onSent) => {
-      if (deposit) {
-        if (!bitcoinAccount) throw new Error("Connect Xverse first");
-        return executeBitcoinDeposit({ account: bitcoinAccount, recipient, sats, signal, report, onSent });
-      }
-      if (!evmWallet) throw new Error("Connect a wallet first");
-      const attempt = await createSendAttempt({ config, chainId: ViaTestnet.id, signal, reviewed: evmWallet });
-      try {
-        return await executeViaWithdrawal({ attempt, chainId: ViaTestnet.id, rpcUrl: VIA_RPC_URL, sats, recipient, report, onSent });
-      } finally {
-        attempt.release();
-      }
-    });
+    const common = { amount: btc(sats), symbol: route.token.symbol };
+    const sendDeposit = (account: BitcoinAccount) =>
+      trackSentTransfer(savedRowsOf(undefined, (hash) => ({ ...common, type: "deposit", hash, from: account.address })), (onSent) =>
+        executeBitcoinDeposit({ account, recipient, sats, signal, report, onSent }),
+      );
+    const sendWithdrawal = (wallet: ReviewedWallet) =>
+      trackSentTransfer(savedRowsOf(ViaTestnet.id, (hash) => ({ ...common, type: "withdraw", chainId: ViaTestnet.id, hash, from: wallet.address })), async (onSent) => {
+        const attempt = await createSendAttempt({ config, chainId: ViaTestnet.id, signal, reviewed: wallet });
+        try {
+          return await executeViaWithdrawal({ attempt, chainId: ViaTestnet.id, rpcUrl: VIA_RPC_URL, sats, recipient, report, onSent });
+        } finally {
+          attempt.release();
+        }
+      });
+    const sent = deposit ? bitcoinAccount && sendDeposit(bitcoinAccount) : evmWallet && sendWithdrawal(evmWallet);
+    if (!sent) throw new Error(deposit ? "Connect Xverse first" : "Connect a wallet first");
+    const { txHash } = await sent;
     const explorerUrl = explorerUrlOf(txHash);
     return {
       txHash,
