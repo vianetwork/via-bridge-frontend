@@ -218,7 +218,7 @@ export function EthereumBridgeForm() {
 
               {showTransactions && (
                 <div className="w-full mt-2">
-                  <TransactionHistory isLoading={history.isLoading} onRefresh={history.refresh} transactions={history.transactions} />
+                  <TransactionHistory isLoading={history.isLoading} isPartial={history.isPartial} isUnavailable={history.isUnavailable} onRefresh={history.refresh} transactions={history.transactions} />
                 </div>
               )}
             </div>

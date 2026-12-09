@@ -33,11 +33,15 @@ const LEGEND = [
 
 interface TransactionHistoryProps {
   isLoading?: boolean;
+  /** Backend left out rows it sent in an unreadable shape. */
+  isPartial?: boolean;
+  /** Backend could not be read: an empty list would claim there is nothing. */
+  isUnavailable?: boolean;
   onRefresh?: () => void;
   transactions: Transaction[];
 }
 
-export function TransactionHistory({ isLoading = false, onRefresh, transactions }: TransactionHistoryProps) {
+export function TransactionHistory({ isLoading = false, isPartial = false, isUnavailable = false, onRefresh, transactions }: TransactionHistoryProps) {
   return (
     <div className="w-full">
       <div className="flex justify-between items-center mb-2">
@@ -77,9 +81,15 @@ export function TransactionHistory({ isLoading = false, onRefresh, transactions 
         </div>
       </div>
 
+      {(isPartial || isUnavailable) && transactions.length > 0 && (
+        <p role="status" className="mb-2 text-xs text-amber-700">{isUnavailable ? "History could not be loaded. Only transfers sent from this browser are shown." : "Some transactions could not be read and are not shown."}</p>
+      )}
       {transactions.length === 0 ? (
         <div className="py-8 text-center text-sm text-muted-foreground">
-          {isLoading ? "Loading transactions..." : "No transactions yet"}
+          {(isLoading && "Loading transactions...") ||
+            (isUnavailable && "History could not be loaded.") ||
+            (isPartial && "Transactions could not be read.") ||
+            "No transactions yet"}
         </div>
       ) : (
         <div className="border rounded-md">
@@ -97,6 +107,7 @@ export function TransactionHistory({ isLoading = false, onRefresh, transactions 
                       {tx.status === 'Pending' && <Clock className="h-4 w-4 text-gray-400" />}
                       {tx.status === 'Processed' && <CheckCircle className="h-4 w-4 text-green-500" />}
                       {tx.status === 'Failed' && <XCircle className="h-4 w-4 text-red-500" />}
+                      {tx.status === 'Unknown' && <HelpCircle className="h-4 w-4 text-gray-400" aria-label="Status not recognised" />}
 
                       <span className="font-medium capitalize">{tx.type} {tx.amount} {tx.symbol || 'BTC'}</span>
                       {tx.status === 'Relayed' && <span className="text-xs text-purple-700">Relayed to vault</span>}

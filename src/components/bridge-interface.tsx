@@ -33,7 +33,7 @@ export default function BridgeInterface() {
             </Button>
             {showTransactions && (
               <div className="px-6 pb-6">
-                <TransactionHistory isLoading={history.isLoading} onRefresh={history.refresh} transactions={history.transactions} />
+                <TransactionHistory isLoading={history.isLoading} isPartial={history.isPartial} isUnavailable={history.isUnavailable} onRefresh={history.refresh} transactions={history.transactions} />
               </div>
             )}
           </div>
