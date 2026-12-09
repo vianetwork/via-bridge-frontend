@@ -14,7 +14,7 @@ import { executeEthereumClaim } from "@/services/ethereum/execute";
 import { API_BASE_URL } from "@/services/config";
 import { trackSentTransfer } from "@/services/bridge/sent-transfer";
 import { TOKENS } from "@/services/bridge/tokens";
-import { savedRowsOf, useTransactionStore, type SavedRow, type Transaction } from "@/store/transaction-store";
+import { readAll, savedRowsOf, useTransactionStore, type SavedRow, type Transaction } from "@/store/transaction-store";
 import { refreshAfterTransfer } from "@/utils/queries";
 
 const REFRESH_MS = 120_000;
@@ -187,7 +187,8 @@ export function useClaim(withdrawal: ClaimableWithdrawal) {
     /** Starts Claim unless one for this Withdrawal is already on its way, from this row or another. */
     claim: () => {
       const { loaded, saved } = useTransactionStore.getState();
-      const onItsWay = saved.some((row) => row.type === "claim" && claimKeyId(row) === mutationKey[1]);
+      // Storage too: another tab may have saved its Claim since this tab last read.
+      const onItsWay = [...saved, ...readAll()].some((row) => row.type === "claim" && claimKeyId(row) === mutationKey[1]);
       if (!connection.address || !connection.connector || !loaded || onItsWay || queryClient.isMutating({ mutationKey, exact: true }) > 0) return;
       mutation.mutate({ address: connection.address, connectorUid: connection.connector.uid });
     },

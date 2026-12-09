@@ -8,7 +8,7 @@ Each **Deposit**, **Withdrawal** and **Claim** this browser sent is saved in loc
 
 A saved row is shown only to the account that sent it. Every row sent on an EVM chain is watched until the chain gives an outcome. A Bitcoin **Deposit** waits for the backend. A row leaves when its transfer is known to have failed, or when the backend reports it with a status the app knows. A **Claim** row stays as the history of that claim, because the backend does not report claims. While a **Claim** row exists, no second **Claim** is offered for that withdrawal, whoever sent the first.
 
-One key per row means two tabs never overwrite each other's different rows. An update reads its row back from storage first, so it keeps what another tab saved before that read. Writes to the same row are not atomic across tabs. A speed-up rewrites the same key, so a row is never missing in between. The version is in the key: an older build never reads or overwrites a newer layout.
+One key per row means two tabs never overwrite each other's different rows. An update reads its row back from storage first, so it keeps what another tab saved before that read. Writes to the same row are not atomic across tabs. A row another tab removed is forgotten on its next update. A row storage refused to save lives in this page only, also when the page reads storage again, and is saved on its next update that storage accepts. A speed-up rewrites the same key, so a row is never missing in between. The version is in the key: an older build never reads or overwrites a newer layout.
 
 The stored format lives in browsers and is costly to change once shipped: a change that is not an optional new field needs `v2`.
 

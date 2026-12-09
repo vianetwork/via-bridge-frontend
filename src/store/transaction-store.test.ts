@@ -51,6 +51,48 @@ describe("saved transfers", () => {
     expect(hashes()).toEqual([]);
   });
 
+  it("does not write back a saved row another tab removed after an update was refused", () => {
+    store().add(row);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+      throw new Error("quota");
+    });
+    store().update(VIA, OLD, { hash: NEW });
+    localStorage.removeItem(keys()[0]);
+    store().update(VIA, NEW, { hash: LATER });
+    reload();
+    expect(hashes()).toEqual([]);
+  });
+
+  it("keeps a saved row when reading it back throws", () => {
+    store().add(row);
+    vi.spyOn(Storage.prototype, "getItem").mockImplementationOnce(() => {
+      throw new Error("blocked");
+    });
+    store().update(VIA, OLD, { hash: NEW });
+    reload();
+    expect(hashes()).toEqual([NEW]);
+  });
+
+  it("keeps a row storage refused to save when the page reads storage again", () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+      throw new Error("quota");
+    });
+    store().add(row);
+    store().load();
+    expect(hashes()).toEqual([OLD]);
+  });
+
+  it("keeps a row storage refused to save when it is updated, and saves it once storage accepts", () => {
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+      throw new Error("quota");
+    });
+    store().add(row);
+    setItem.mockRestore();
+    store().update(VIA, OLD, { hash: NEW });
+    reload();
+    expect(hashes()).toEqual([NEW]);
+  });
+
   it("keeps the hash another tab moved the row to when a late read of the old hash arrives", () => {
     store().add(row);
     const key = keys()[0];

@@ -97,10 +97,17 @@ function attempt<T>(action: () => T): T | undefined {
   }
 }
 
-const write = (row: SavedRow) => attempt(() => localStorage.setItem(keyOf(row), JSON.stringify(row)));
+// Rows whose first save storage refused: they live in this page only, so their absence from storage says nothing.
+const pageOnly = new Set<string>();
+function write(row: SavedRow): boolean {
+  const saved = attempt(() => (localStorage.setItem(keyOf(row), JSON.stringify(row)), true)) === true;
+  if (saved) pageOnly.delete(row.id);
+  return saved;
+}
 const read = (key: string) => attempt(() => parse(JSON.parse(localStorage.getItem(key) ?? "null")));
 
-function readAll(): SavedRow[] {
+/** Rows storage holds now. Storage that throws gives none. */
+export function readAll(): SavedRow[] {
   const keys = attempt(() => Object.keys(localStorage).filter((key) => key.startsWith(PREFIX))) ?? [];
   // Value under wrong key is copy of another row, not row of its own.
   return keys.flatMap((key) => {
@@ -117,7 +124,7 @@ interface TransactionState {
   add: (row: NewRow) => void;
   /**
    * Adds what is learned to row, or moves it to hash it confirmed under: one write.
-   * Builds on stored row, so what another tab saved or removed before this read is kept.
+   * Builds on stored row, so what another tab saved before this read is kept.
    */
   update: (chainId: number | undefined, hash: string, change: RowChange) => void;
   /** Forgets row of transfer known to have failed. */
@@ -127,48 +134,49 @@ interface TransactionState {
 }
 
 export const useTransactionStore = create<TransactionState>((set, get) => {
-  /** Row as storage holds it now, since another tab may have moved or removed it. `null`: removed. */
-  const latest = (listed: SavedRow): SavedRow | null => {
-    const stored = attempt(() => localStorage.getItem(keyOf(listed)));
-    if (stored === null) return null;
-    return (stored && attempt(() => parse(JSON.parse(stored)))) || listed;
-  };
   const adopt = (row: SavedRow) => set({ saved: get().saved.map((each) => (each.id === row.id ? row : each)) });
   const forget = (gone: SavedRow) => {
     attempt(() => localStorage.removeItem(keyOf(gone)));
+    pageOnly.delete(gone.id);
     set({ saved: get().saved.filter((row) => row.id !== gone.id) });
+  };
+  /**
+   * Row as storage holds it, while it is still at `hash`. Nothing is returned when another tab removed it, which is forgotten here too,
+   * or moved it to a newer hash, which is adopted: what is known about old hash no longer applies.
+   */
+  const stillAt = (chainId: number | undefined, hash: string): SavedRow | undefined => {
+    const listed = get().saved.find(isRow(chainId, hash));
+    if (!listed) return undefined;
+    // Missing key: removed by another tab. Storage that throws says nothing.
+    const stored = pageOnly.has(listed.id) ? undefined : attempt(() => localStorage.getItem(keyOf(listed)));
+    if (stored === null) return void forget(listed);
+    const current = (stored && attempt(() => parse(JSON.parse(stored)))) || listed;
+    if (current.hash === listed.hash) return current;
+    adopt(current);
+    return undefined;
   };
   return {
     saved: [],
     loaded: false,
-    load: () => set({ saved: readAll(), loaded: true }),
+    load: () => set({ saved: [...get().saved.filter((row) => pageOnly.has(row.id)), ...readAll().filter((row) => !pageOnly.has(row.id))], loaded: true }),
     add: (input) => {
       const hash = input.hash.toLowerCase();
       if (get().saved.some(isRow(input.chainId, hash))) return;
       const row = parse({ ...input, id: `${input.chainId ?? "bitcoin"}:${hash}`, timestamp: Date.now() });
       if (!row) return console.error("Transfer was not saved: its row has an impossible shape");
-      write(row);
+      if (!write(row)) pageOnly.add(row.id);
       set({ saved: [row, ...get().saved] });
     },
     update: (chainId, hash, change) => {
-      const listed = get().saved.find(isRow(chainId, hash));
-      if (!listed) return;
-      const current = latest(listed);
-      if (!current) return forget(listed);
-      // Another tab moved row to newer hash: what was learned about old hash no longer applies.
-      if (current.hash !== listed.hash) return adopt(current);
-      const row = parse({ ...current, ...change });
+      const current = stillAt(chainId, hash);
+      const row = current && parse({ ...current, ...change });
       if (!row) return;
       write(row);
       adopt(row);
     },
     remove: (chainId, hash) => {
-      const listed = get().saved.find(isRow(chainId, hash));
-      if (!listed) return;
-      const current = latest(listed);
-      // Failure of old hash says nothing about newer hash another tab moved row to.
-      if (current && current.hash !== listed.hash) return adopt(current);
-      forget(listed);
+      const current = stillAt(chainId, hash);
+      if (current) forget(current);
     },
     dropReported: (reported) => {
       const hashes = new Set(reported.filter(({ status }) => status !== "Unknown").map(({ txHash }) => txHash.toLowerCase()));

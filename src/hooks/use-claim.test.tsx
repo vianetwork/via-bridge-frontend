@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { computeWithdrawalPayloadHash } from "@/utils/payload-hash";
 import { useTransactionStore, type SavedRow, type Transaction } from "@/store/transaction-store";
-import { useClaimStatuses } from "./use-claim";
+import { useClaim, useClaimStatuses } from "./use-claim";
 
 const { post, vaultSays } = vi.hoisted(() => {
   // Services read build's settings when they load.
@@ -24,6 +24,8 @@ vi.mock("axios", async (importOriginal) => {
 vi.mock("wagmi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("wagmi")>()),
   useReadContracts: () => ({ data: [{ status: "success", result: [vaultSays.claimed] }], isError: false, isFetching: false }),
+  useConfig: () => ({}),
+  useConnection: () => ({ address: `0x${"99".repeat(20)}`, connector: { uid: "wallet" } }),
 }));
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -102,5 +104,24 @@ describe("Claim status of a ready withdrawal", () => {
   it("is claimed once the saved Claim's receipt held the vault's event, even while the vault's record still says unclaimed", async () => {
     await mount({ saved: [claimRow({ claimed: true })] });
     await shows(() => expect([status(), claims.isClaimProven(claims.withdrawals[0])]).toEqual(["claimed", true]));
+  });
+});
+
+describe("Claim button", () => {
+  it("starts no Claim when another tab saved one for this Withdrawal since this tab last read", async () => {
+    await mount({});
+    await shows(() => expect(status()).toBe("claimable"));
+    let claim!: ReturnType<typeof useClaim>;
+    function Button({ onRender }: { onRender: (current: ReturnType<typeof useClaim>) => void }) {
+      onRender(useClaim(claims.withdrawals[0]));
+      return null;
+    }
+    const other = createRoot(document.body.appendChild(document.createElement("div")));
+    await act(async () => other.render(<QueryClientProvider client={new QueryClient()}><Button onRender={(current) => (claim = current)} /></QueryClientProvider>));
+    // Saved by another tab: in storage, not yet in this tab's copy.
+    localStorage.setItem(`via-bridge.history.v1:testnet4:${claimRow().id}`, JSON.stringify(claimRow()));
+    await act(async () => claim.claim());
+    expect(claim.isIdle).toBe(true);
+    act(() => other.unmount());
   });
 });

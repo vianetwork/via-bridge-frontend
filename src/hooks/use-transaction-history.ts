@@ -116,12 +116,10 @@ function useSentTransferOutcomes(saved: SavedRow[]): void {
               }
             }
             const receipt = await confirmTransfer(config, chainId, hash as `0x${string}`, signal);
-            update(chainId, hash, { hash: receipt.transactionHash });
-            if (claim) {
-              assertClaimed(receipt, { key: { chainId, vault: getAddress(claim.vault), payloadHash: claim.payloadHash as `0x${string}` }, receiver: getAddress(claim.receiver), shares: BigInt(claim.shares) });
-              update(chainId, receipt.transactionHash, { claimed: true });
-              void refreshAfterTransfer(queryClient);
-            }
+            // Checked before row moves: a sped-up Claim without vault's event fails under hash row is still saved at.
+            if (claim) assertClaimed(receipt, { key: { chainId, vault: getAddress(claim.vault), payloadHash: claim.payloadHash as `0x${string}` }, receiver: getAddress(claim.receiver), shares: BigInt(claim.shares) });
+            update(chainId, hash, claim ? { hash: receipt.transactionHash, claimed: true } : { hash: receipt.transactionHash });
+            if (claim) void refreshAfterTransfer(queryClient);
             return "confirmed";
           } catch (error) {
             if (!(error instanceof TransferFailedError)) throw error;
