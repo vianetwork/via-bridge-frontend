@@ -1,351 +1,248 @@
-// src/components/bridge/bridge-form.tsx
 "use client";
-import {useState, useMemo, useEffect} from "react";
-import { EvmWalletSelectorOverlay } from "@/components/wallets/evm-wallet-selector-overlay";
-import { cn } from "@/lib/utils";
-import { useBridgeSubmit } from "@/hooks/use-bridge-submit";
-import { useBalance} from "@/hooks/use-balance";
-import { verifyRecipientAddress} from "@/utils/address";
-import { GetCurrentRoute } from "@/services/bridge/routes";
-import { useWalletStore } from "@/store/wallet-store";
-import { Layer } from "@/services/config";
 
-import {
-  BridgeModeTabs,
-  type BridgeMode,
-  NetworkLaneSelector,
-  TransferAmountInput,
-  AvailableBalanceDisplay,
-  AmountSlider,
-  TransactionSummaryCard,
-  RecipientAddressSection,
-  BridgeSubmitButton,
-  TransactionSuccessDialog,
-  SourceWalletBanner,
-} from "./index";
+import { useMemo, useState } from "react";
+import { formatUnits } from "ethers";
+import { useConfig, useConnection } from "wagmi";
+import { useSwitchNetwork } from "@/hooks/use-switch-network";
 import ApprovalModal from "@/components/approval-modal";
-import {useDebounce} from "@/hooks/use-debounce";
-import { toL1Amount } from "@/helpers";
+import { useRecipientWallet } from "@/components/address-field-with-wallet";
+import { useConnectDialog } from "@/components/wallets/connect-dialog";
+import { useBtcBalance } from "@/hooks/use-btc-balance";
+import { useBitcoinWallet } from "@/hooks/use-bitcoin-wallet";
+import { useFeeEstimate } from "@/hooks/use-fee-estimate";
+import { useTransfer } from "@/hooks/use-transfer";
+import { cn } from "@/lib/utils";
+import { ViaTestnet } from "@/lib/wagmi/chains";
+import { VIA_RPC_URL } from "@/lib/wagmi/config";
+import { createSendAttempt, type ReviewedWallet } from "@/lib/wallet/send-attempt";
+import { BroadcastOutcomeUnknownError, getTransactionExplorerUrl } from "@/services/bitcoin/transaction";
+import type { BitcoinAccount } from "@/services/bitcoin/xverse";
+import { executeBitcoinDeposit } from "@/services/bridge/deposit";
+import { getEvmTxExplorerUrl } from "@/services/bridge/explorer";
+import { GetCurrentRoute } from "@/services/bridge/routes";
+import type { BridgeRoute } from "@/services/bridge/types";
+import { TransferUnconfirmedError, trackSentTransfer } from "@/services/bridge/sent-transfer";
+import { executeViaWithdrawal } from "@/services/bridge/withdraw";
+import { BRIDGE_CONFIG } from "@/services/config";
+import { FEE_RESERVE_SATS, L1_BTC_DECIMALS, MIN_DEPOSIT_SATS, MIN_WITHDRAW_SATS } from "@/services/constants";
+import { useTransactionStore } from "@/store/transaction-store";
+import { verifyRecipientAddress } from "@/utils/address";
+import { parseAmountDraft } from "@/utils/token-amount";
 import {
-  FEE_RESERVE_BTC,
-  MIN_DEPOSIT_BTC,
-  MIN_DEPOSIT_SATS,
-  MIN_WITHDRAW_BTC,
-  MIN_WITHDRAW_SATS,
-} from "@/services/constants";
-
-// Dynamic import for wallet selector to avoid SSR issue
+  AmountSlider,
+  AvailableBalanceDisplay,
+  BridgeModeTabs,
+  BridgeSubmitButton,
+  NetworkLaneSelector,
+  RecipientAddressSection,
+  SourceWalletBanner,
+  TransactionSuccessDialog,
+  TransactionSummaryCard,
+  TransferAmountInput,
+  type BridgeMode,
+} from "./index";
 
 interface BridgeFormProps {
-  /** Initial mode */
   initialMode?: BridgeMode;
-  /** Additional CSS classes */
   className?: string;
 }
 
-/**
- * Bridge Form
- *
- * Main form component for the bridge page that combines deposit and withdrawal functionality
- *
- * @example
- * ```tsx
- * <BridgeForm initialMode="deposit" />
- * ```
- *
- * Flow:
- * 1. User selects a mode (deposit/withdraw)
- * 2. User enters the transfer amount
- * 3. User provides recipient address (wallet or manual)
- * 4. User confirms transfer details and initiates transfer
- */
-export function BridgeForm({ initialMode = "deposit", className}:  BridgeFormProps) {
+/** Everything one transfer is sent with, fixed when person submits. */
+interface Submitted {
+  route: BridgeRoute;
+  draft: string;
+  sats: bigint;
+  recipient: string;
+  fee: number | undefined;
+  bitcoinAccount: BitcoinAccount | null;
+  evmWallet: ReviewedWallet | undefined;
+}
+
+const btc = (sats: bigint) => formatUnits(sats, L1_BTC_DECIMALS);
+
+export function BridgeForm({ initialMode = "deposit", className }: BridgeFormProps) {
   const [mode, setMode] = useState<BridgeMode>(initialMode);
-  const [amount, setAmount] = useState("");
-  const [recipientAddress, setRecipientAddress] = useState("");
-  const [approvalOpen, setApprovalOpen] = useState(false);
-  const [showEvmWalletSelector, setShowEvmWalletSelector] = useState(false);
-
-  // Use custom hook for submission logic
-  const { isSubmitting, successResult, submit, reset: resetSubmit, cancel } = useBridgeSubmit();
-
-  // Get wallet data and connection states from store
-  const { bitcoinAddress, bitcoinPublicKey, viaAddress, isXverseConnected, isMetamaskConnected, isCorrectBitcoinNetwork, isCorrectViaNetwork, connectXverse, switchNetwork } = useWalletStore();
-
-  const {
-    //isLoadingFeeEstimation,
-    feeEstimation: storeFeeEstimation,
-    fetchFeeEstimation,
-    fetchDepositFeeEstimation,
-  } = useWalletStore();
-  
-  // Debounce amount to avoid excessive API calls
-  const debouncedAmount = useDebounce(amount, 600);
-
-  // Fetch fee estimation when debounced amount changes
-  useEffect(() => {
-    const amountStr = String(debouncedAmount ?? "").trim();
-    if (!amountStr) return;
-
-    const sats = toL1Amount(amountStr);
-    if (!Number.isFinite(sats) || sats <= 0) return;
-
-    if (mode === "deposit") {
-      fetchDepositFeeEstimation(sats);
-    } else {
-      fetchFeeEstimation(sats);
-    }
-  }, [debouncedAmount, mode, fetchFeeEstimation, fetchDepositFeeEstimation]);
+  const [draft, setDraft] = useState("");
+  const [manualRecipient, setManualRecipient] = useState<string | null>(null);
+  const openConnect = useConnectDialog((state) => state.setOpen);
+  const config = useConfig();
+  const evm = useConnection();
+  const { mutate: switchChain } = useSwitchNetwork();
+  const bitcoin = useBitcoinWallet();
+  const addLocalTransaction = useTransactionStore((state) => state.addLocalTransaction);
+  const removeLocalTransaction = useTransactionStore((state) => state.removeLocalTransaction);
 
   const route = useMemo(() => GetCurrentRoute(mode), [mode]);
   const unit = route.token.symbol;
+  const fromBitcoin = route.fromNetwork.type === "bitcoin";
+  const recipientWallet = useRecipientWallet(route.toNetwork.type === "evm" ? "via" : "bitcoin");
+  const recipient = manualRecipient ?? recipientWallet.address ?? "";
 
+  const parsed = parseAmountDraft(draft, L1_BTC_DECIMALS);
+  const sats = parsed.status === "valid" ? parsed.units : undefined;
+  const fee = useFeeEstimate(mode, sats);
+  const balance = useBtcBalance(route.fromNetwork.type, fromBitcoin ? bitcoin.account?.address : evm.address);
+  const maxSats = balance.sats === undefined ? 0n : balance.sats - (fromBitcoin ? FEE_RESERVE_SATS : 0n);
+  const minSats = mode === "deposit" ? MIN_DEPOSIT_SATS : MIN_WITHDRAW_SATS;
 
-  // Fetch balance using the hook
-  const { balance, isLoading: isLoadingBalance } = useBalance({
-    networkType: route.fromNetwork.type,
-    address: route.fromNetwork.type === "bitcoin" ? bitcoinAddress : viaAddress,
-    token: route.token,
+  const source = fromBitcoin
+    ? { walletType: "bitcoin" as const, isConnected: bitcoin.account !== null, isCorrectNetwork: bitcoin.isCorrectNetwork }
+    : { walletType: "evm" as const, isConnected: evm.address !== undefined, isCorrectNetwork: evm.chainId === ViaTestnet.id };
+
+  const transfer = useTransfer(async ({ route, draft, sats, recipient, bitcoinAccount, evmWallet }: Submitted, { signal, report }) => {
+    const deposit = route.direction === "deposit";
+    const explorerUrlOf = (hash: string) =>
+      deposit ? getTransactionExplorerUrl(hash, BRIDGE_CONFIG.defaultNetwork) : (getEvmTxExplorerUrl(route.fromNetwork, hash) ?? "");
+    const rows = {
+      add: (hash: string) =>
+        addLocalTransaction({
+          type: route.direction,
+          amount: draft,
+          status: "Pending",
+          txHash: hash,
+          symbol: route.token.symbol,
+          ...(deposit ? { l1ExplorerUrl: explorerUrlOf(hash) } : { l2ExplorerUrl: explorerUrlOf(hash) }),
+        }),
+      remove: removeLocalTransaction,
+    };
+    const { txHash } = await trackSentTransfer(rows, async (onSent) => {
+      if (deposit) {
+        if (!bitcoinAccount) throw new Error("Connect Xverse first");
+        return executeBitcoinDeposit({ account: bitcoinAccount, recipient, sats, signal, report, onSent });
+      }
+      if (!evmWallet) throw new Error("Connect a wallet first");
+      const attempt = await createSendAttempt({ config, chainId: ViaTestnet.id, signal, reviewed: evmWallet });
+      try {
+        return await executeViaWithdrawal({ attempt, chainId: ViaTestnet.id, rpcUrl: VIA_RPC_URL, sats, recipient, report, onSent });
+      } finally {
+        attempt.release();
+      }
+    });
+    const explorerUrl = explorerUrlOf(txHash);
+    return {
+      txHash,
+      explorerUrl,
+      type: route.direction,
+      amount: draft,
+      tokenSymbol: route.token.symbol,
+      sourceNetworkName: route.fromNetwork.displayName,
+      destinationNetworkName: route.toNetwork.displayName,
+    };
   });
 
-  // parse amount to number
-  const amountNumber = useMemo(() => {
-    const n = parseFloat(amount);
-    return Number.isFinite(n) ? n : 0;
-  }, [amount]);
-
-  // calculate max amount (balance - fee reserve for deposits)
-  const maxAmount = useMemo(() => {
-    if (!balance) return 0;
-    const bal = parseFloat(balance);
-    if (!Number.isFinite(bal)) return 0;
-
-    // Fee reserve only needed for Bitcoin as source (to cover tx fees)
-    const feeReserve = route.fromNetwork.type === "bitcoin" ? FEE_RESERVE_BTC : 0;
-    return Math.max(0, bal - feeReserve);
-  }, [balance, route.fromNetwork.type]);
-
-  // Get minimum amount based on a direction
-  const minAmount = mode === "deposit" ? MIN_DEPOSIT_BTC : MIN_WITHDRAW_BTC;
-  const minAmountSats = mode === "deposit" ? MIN_DEPOSIT_SATS : MIN_WITHDRAW_SATS;
-
-  // calculate net receive in sats
-  const amountInSats = Math.floor(amountNumber * 100_000_000);
-  const netReceive = Math.max(0, amountInSats - (storeFeeEstimation?.fee ?? 0));
-
-  // Source wallet validation based on route direction
-  // Deposit BTC to VIA: need Bitcoin wallet (e.g., Xverse) to send from
-  // Withdraw VIA to BTC: need EVM wallet to send from
-  const sourceWalletStatus = useMemo(() => {
-    const sourceType = route.fromNetwork.type;
-
-    if (sourceType === "bitcoin") {
-      // Bitcoin -> VIA deposit requires a Bitcoin wallet (e.g., Xverse) as source
-      const isConnected = isXverseConnected && !!bitcoinAddress && !!bitcoinPublicKey;
-      const isCorrectNetwork = isCorrectBitcoinNetwork;
-      return {
-        isConnected,
-        isCorrectNetwork,
-        isReady: isConnected && isCorrectNetwork,
-        walletType: "bitcoin" as const,
-      };
-    } else {
-      // VIA -> external withdrawal requires EVM wallet as source
-      const isConnected = isMetamaskConnected && !!viaAddress;
-      const isCorrectNetwork = isCorrectViaNetwork;
-      return {
-        isConnected,
-        isCorrectNetwork,
-        isReady: isConnected && isCorrectNetwork,
-        walletType: "evm" as const,
-      };
-    }
-  }, [route.fromNetwork.type, isXverseConnected, isMetamaskConnected, bitcoinAddress, bitcoinPublicKey, viaAddress, isCorrectBitcoinNetwork, isCorrectViaNetwork]);
-
-  // validation
-  const hasAmount = amount.trim().length > 0 && amountNumber > 0;
-  const isAmountValid = hasAmount && amountNumber >= minAmount;
-  const isAmountBelowMin = hasAmount && amountNumber < minAmount;
-  
-  const hasRecipientAddress = recipientAddress.trim().length > 0;
-
-  // validate the recipient address based on destination network
-  const isRecipientValid = useMemo(() => {
-    if (!hasRecipientAddress) return false;
-    return verifyRecipientAddress(recipientAddress, route.toNetwork.type);
-  }, [recipientAddress, route.toNetwork.type, hasRecipientAddress]);
-
-  const canSubmit = isAmountValid && isRecipientValid && sourceWalletStatus.isReady && !isSubmitting;
-
-  // validation message for the button
   const validationMessage = (() => {
-    const walletLabel = sourceWalletStatus.walletType === "bitcoin" ? "Bitcoin" : "EVM";
-    if (!sourceWalletStatus.isConnected) {
-      return `Connect your ${walletLabel} wallet to ${mode}`;
-    }
-    if (!sourceWalletStatus.isCorrectNetwork) {
-      return `Switch to the correct ${walletLabel} network`;
-    }
-    if (!hasRecipientAddress) {
-      return "Connect wallet or enter address manually";
-    }
-    if (!isRecipientValid) {
-      return `Enter a valid ${route.toNetwork.displayName} address`;
-    }
-    if (!hasAmount) {
-      return "Enter transfer amount";
-    }
-    if (isAmountBelowMin) {
-      return `Minimum amount is ${minAmount} BTC (${minAmountSats.toLocaleString()} sats)`;
-    }
+    const walletLabel = fromBitcoin ? "Bitcoin" : "EVM";
+    if (!source.isConnected) return `Connect your ${walletLabel} wallet to ${mode}`;
+    if (!source.isCorrectNetwork) return `Switch to the correct ${walletLabel} network`;
+    if (!recipient.trim()) return "Connect wallet or enter address manually";
+    if (!verifyRecipientAddress(recipient, route.toNetwork.type, BRIDGE_CONFIG.defaultNetwork)) return `Enter a valid ${route.toNetwork.displayName} address`;
+    if (parsed.status === "empty") return "Enter transfer amount";
+    if (parsed.status === "invalid") return parsed.error;
+    if (parsed.units < minSats) return `Minimum amount is ${btc(minSats)} BTC (${minSats.toLocaleString()} sats)`;
+    // Reserve only shapes Max: typed amount may use it, and deposit is refused later when fee does not fit.
+    if (parsed.units > (balance.sats ?? 0n)) return "Amount is more than the available balance";
     return "";
   })();
+  const canSubmit = validationMessage === "" && sats !== undefined && !transfer.isPending;
 
-  const handleChangeMode = (newMode: BridgeMode) => {
-    setMode(newMode);
-    setAmount("");
-    setRecipientAddress("");
+  const changeMode = (next: BridgeMode) => {
+    setMode(next);
+    setDraft("");
+    setManualRecipient(null);
+    transfer.reset();
   };
 
-  const handleMaxAmount = () => {
-    setAmount(maxAmount.toFixed(8));
-  };
-
-  const handleSliderChange = (value: number) => {
-    setAmount(value.toFixed(8));
-  };
-
-  const handleSwap = () => {
-    setMode(mode === "deposit" ? "withdraw" : "deposit");
-    setAmount("");
-    setRecipientAddress("");
-  };
-
-  // Handler for connecting source wallet
-  const handleConnectSourceWallet = () => {
-    if (sourceWalletStatus.walletType === "bitcoin") {
-      connectXverse();
-    } else {
-      setShowEvmWalletSelector(true);
-    }
-  };
-
-  // Handler for switching source wallet network
-  const handleSwitchSourceNetwork = () => {
-    // Bitcoin wallet -> switch to Bitcoin network (L1)
-    // EVM wallet -> switch to VIA network (L2)
-    const targetLayer = sourceWalletStatus.walletType === "bitcoin" ? Layer.L1 : Layer.L2;
-    switchNetwork(targetLayer);
-  };
-
-// Handle reset after a successful transaction
-  const handleReset = () => {
-    resetSubmit();
-    setAmount("");
-    setRecipientAddress("");
-  };
-
-  const handleSubmit = async  (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
     if (!canSubmit) return;
-
-    setApprovalOpen(true);
-
-    await submit({
-      route,
-      amount,
-      amountNumber,
-      recipientAddress,
-      bitcoinAddress,
-      bitcoinPublicKey,
-    });
-
-    setApprovalOpen(false);
+    const evmWallet = evm.address && evm.connector ? { address: evm.address, connectorUid: evm.connector.uid } : undefined;
+    transfer.submit({ route, draft, sats, recipient, fee, bitcoinAccount: bitcoin.account, evmWallet });
   };
 
-  const handleCancelTransfer = () => {
-    cancel();
-    setApprovalOpen(false);
+  const handleReset = () => {
+    transfer.reset();
+    setDraft("");
+    setManualRecipient(null);
   };
+
+  const shown = transfer.submitted;
+  const netReceive = (amount: bigint, quote: number | undefined) => (quote === undefined ? "—" : btc(amount > BigInt(quote) ? amount - BigInt(quote) : 0n));
+  // Bitcoin id is known before broadcast: when its outcome is not, explorer link is only way to look.
+  const cause = transfer.error instanceof TransferUnconfirmedError ? transfer.error.cause : transfer.error;
+  const unknownOutcome = cause instanceof BroadcastOutcomeUnknownError ? cause : null;
+  const hasBalance = balance.sats !== undefined && balance.sats > 0n;
 
   return (
     <div className={cn("w-full flex justify-center py-8 px-4", className)}>
       <div className="w-full max-w-4xl">
-      {/*Mode tabs*/}
-      <BridgeModeTabs mode={mode} onModeChange={handleChangeMode} />
-
-      {/*Card container*/}
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-xs">
-        {/*Title*/}
-        <div className="text-center mb-4 pt-8 px-8">
-          <h1 className="text-2xl font-bold text-slate-900 mb-2">Via Network Bridge</h1>
-          <p className="text-sm text-slate-600">Bridge assets securely</p>
-        </div>
-        <form onSubmit={handleSubmit} className="px-8 pb-8">
-          {/*Network Lane*/}
-          <NetworkLaneSelector route={route} onSwap={handleSwap} />
-
-          {/*Source Wallet Banner - prompt user to connect the wallet they are sending FROM*/}
-          <SourceWalletBanner walletType={sourceWalletStatus.walletType} isConnected={sourceWalletStatus.isConnected} isCorrectNetwork={sourceWalletStatus.isCorrectNetwork} targetNetworkLabel={route.fromNetwork.displayName} onConnect={handleConnectSourceWallet} onSwitchNetwork={handleSwitchSourceNetwork}/>
-
-          {/*Amount section conditionally shown if a balance is available*/}
-          { balance && parseFloat(balance) > 0 && (
-            <div className="space-y-6 mb-8">
-              <TransferAmountInput value={amount} onChange={setAmount} onMax={handleMaxAmount} unit={unit} placeHolder="0.0" maxDisabled={!balance || parseFloat(balance) <= 0}/>
-            </div>
-          )}
-
-          <div className="mb-6">
-            <AvailableBalanceDisplay balance={balance} unit={unit} isLoading={isLoadingBalance} />
+        <BridgeModeTabs mode={mode} onModeChange={changeMode} />
+        <div className="bg-white border border-slate-200 rounded-2xl shadow-xs">
+          <div className="text-center mb-4 pt-8 px-8">
+            <h1 className="text-2xl font-bold text-slate-900 mb-2">Via Network Bridge</h1>
+            <p className="text-sm text-slate-600">Bridge assets securely</p>
           </div>
-
-          {/*Amount slider conditionally shown if balance is available*/}
-          {balance && parseFloat(balance) > 0 &&(
+          <form onSubmit={handleSubmit} className="px-8 pb-8">
+            <NetworkLaneSelector route={route} onSwap={() => changeMode(mode === "deposit" ? "withdraw" : "deposit")} />
+            <SourceWalletBanner
+              {...source}
+              targetNetworkLabel={route.fromNetwork.displayName}
+              onConnect={fromBitcoin ? () => bitcoin.connect.mutate() : () => openConnect(true)}
+              onSwitchNetwork={fromBitcoin ? () => bitcoin.switchNetwork.mutate() : () => switchChain({ chainId: ViaTestnet.id })}
+            />
+            {hasBalance && (
+              <div className="space-y-2 mb-8">
+                <TransferAmountInput value={draft} onChange={setDraft} onMax={() => setDraft(btc(maxSats > 0n ? maxSats : 0n))} unit={unit} placeHolder="0.0" />
+                {parsed.status === "invalid" && <p role="alert" className="text-sm text-red-600">{parsed.error}</p>}
+              </div>
+            )}
             <div className="mb-6">
-              <AmountSlider value={amountNumber} max={maxAmount} onChange={handleSliderChange} unit={unit}/>
+              <AvailableBalanceDisplay balance={balance.sats === undefined ? null : btc(balance.sats)} unit={unit} isLoading={balance.isLoading} />
             </div>
+            {hasBalance && (
+              <div className="mb-6">
+                <AmountSlider value={sats === undefined ? 0 : Number(btc(sats))} max={Number(btc(maxSats > 0n ? maxSats : 0n))} onChange={(value) => setDraft(value.toFixed(L1_BTC_DECIMALS))} unit={unit} />
+              </div>
+            )}
+            <div className="mb-8">
+              <TransactionSummaryCard amount={draft} fee={fee === undefined ? "—" : `${fee} sats`} feeKind="viaVerifier" netReceive={sats === undefined ? "—" : netReceive(sats, fee)} unit={unit} />
+            </div>
+            <RecipientAddressSection route={route} manual={manualRecipient} onManualChange={setManualRecipient} />
+            {transfer.errorMessage && (
+              <div role="alert" className="mb-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                {transfer.errorMessage}
+                {unknownOutcome && (
+                  <>
+                    {" "}
+                    <a href={getTransactionExplorerUrl(unknownOutcome.txId, BRIDGE_CONFIG.defaultNetwork)} target="_blank" rel="noopener noreferrer" className="underline">
+                      Open the transaction in the explorer
+                    </a>
+                  </>
+                )}
+              </div>
+            )}
+            <BridgeSubmitButton mode={mode} canSubmit={canSubmit} isSubmitting={transfer.isPending} validationMessage={validationMessage} />
+          </form>
+
+          {shown && (
+            <ApprovalModal
+              open={transfer.isPending}
+              step={transfer.step}
+              onCancel={transfer.canCancel ? transfer.cancel : undefined}
+              transactionData={{
+                fromAmount: shown.draft,
+                toAmount: netReceive(shown.sats, shown.fee),
+                fromToken: shown.route.token,
+                toToken: shown.route.token,
+                fromNetwork: shown.route.fromNetwork,
+                toNetwork: shown.route.toNetwork,
+                recipientAddress: shown.recipient,
+                networkFee: shown.fee === undefined ? undefined : `${shown.fee.toLocaleString()} sats`,
+                networkFeeKind: "viaVerifier",
+              }}
+            />
           )}
-
-          {/*Transaction Summary*/}
-          <div className="mb-8">
-            <TransactionSummaryCard amount={amount} fee={`${storeFeeEstimation?.fee ?? 0} sats`} feeKind="viaVerifier" netReceive={(netReceive / 100_000_000).toFixed(8)} unit={unit}/>
-          </div>
-
-          {/*Recipient Address*/}
-          <RecipientAddressSection route={route} value={recipientAddress} onChange={setRecipientAddress} />
-
-          {/*Submit button*/}
-          <BridgeSubmitButton mode={mode} canSubmit={canSubmit} isSubmitting={isSubmitting} validationMessage={validationMessage}/>
-
-        </form>
-
-        <ApprovalModal open={approvalOpen} onOpenChange={setApprovalOpen} onCancel={handleCancelTransfer} direction={mode} title="Waiting for Approval"
-        transactionData={{
-          fromAmount: amount,
-          toAmount: storeFeeEstimation ? ((amountInSats - storeFeeEstimation.fee) / 100_000_000).toFixed(8) : undefined,
-          fromToken: route.token,
-          toToken: route.token,
-          fromNetwork: route.fromNetwork,
-          toNetwork: route.toNetwork,
-          recipientAddress,
-          networkFee: storeFeeEstimation ? `${storeFeeEstimation.fee.toLocaleString()} sats` : undefined,
-          networkFeeKind: "viaVerifier",
-        }}
-        />
-
-        {/* Success Dialog */}
-        <TransactionSuccessDialog
-          open={successResult !== null}
-          onOpenChange={(open) => !open && handleReset()}
-          result={successResult}
-          onReset={handleReset}
-        />
-      </div>
-
-      {/* EVM Wallet Selector Modal */}
-      {showEvmWalletSelector && (
-        <EvmWalletSelectorOverlay onClose={() => setShowEvmWalletSelector(false)} />
-      )}
+          <TransactionSuccessDialog open={transfer.result !== undefined} onOpenChange={(open) => !open && handleReset()} result={transfer.result ?? null} onReset={handleReset} />
+        </div>
       </div>
     </div>
   );

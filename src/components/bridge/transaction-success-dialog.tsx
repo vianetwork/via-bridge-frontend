@@ -10,7 +10,17 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import type { TransactionResult } from "@/hooks/use-bridge-submit";
+
+/** Transfer that was sent, as success dialog shows it. */
+export interface TransactionResult {
+  txHash: string;
+  explorerUrl: string;
+  type: "deposit" | "withdraw";
+  amount: string;
+  tokenSymbol: string;
+  sourceNetworkName?: string;
+  destinationNetworkName?: string;
+}
 
 interface TransactionSuccessDialogProps {
   /** Whether the dialog is open */

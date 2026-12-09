@@ -1,7 +1,10 @@
 import axios from "axios";
 import { L1_BTC_DECIMALS, L2_BTC_DECIMALS } from "../constants";
 import { ethers } from "ethers";
-import { TransactionStatus } from "@/store/wallet-store";
+import { isAddress, isAddressEqual, maxUint256 } from "viem";
+import { z } from "zod";
+import { SUPPORTED_ASSETS } from "@/services/ethereum/config";
+import type { TransactionStatus } from "@/store/transaction-store";
 import { API_BASE_URL, API_CONFIG, BRIDGE_CONFIG, getNetworkConfig } from "../config";
 import { computeWithdrawalPayloadHash } from "@/utils/payload-hash";
 import { GetCurrentRoute } from '@/services/bridge/routes';
@@ -46,35 +49,14 @@ interface TransactionsResponse {
   message: string;
 }
 
-// Function to fetch user transactions
-export async function fetchUserTransactions(
-  bitcoinAddress: string | null,
-  viaAddress: string | null
-): Promise<TransactionsResponse["data"]> {
-  try {
-    if (!bitcoinAddress || !viaAddress) {
-      return { deposits: [], withdrawals: [] };
-    }
-
-    const response = await axios.get<TransactionsResponse>(
-      `${API_BASE_URL}/user/btc/deposit-withdrawal`,
-      {
-        params: {
-          l1_account: bitcoinAddress,
-          l2_account: viaAddress,
-        },
-      }
-    );
-
-    if (!response.data.success) {
-      throw new Error(response.data.message || "Failed to fetch transactions");
-    }
-
-    return response.data.data;
-  } catch (error) {
-    console.error("Error fetching user transactions:", error);
-    return { deposits: [], withdrawals: [] };
-  }
+/** Bitcoin deposits and withdrawals of one pair of accounts. Rejects when backend cannot answer. */
+export async function fetchUserTransactions(bitcoinAddress: string, viaAddress: string, signal?: AbortSignal): Promise<TransactionsResponse["data"]> {
+  const response = await axios.get<TransactionsResponse>(`${API_BASE_URL}/user/btc/deposit-withdrawal`, {
+    params: { l1_account: bitcoinAddress, l2_account: viaAddress },
+    signal,
+  });
+  if (!response.data.success) throw new Error(response.data.message || "Failed to fetch transactions");
+  return response.data.data;
 }
 
 // Helper function to convert transaction data to our app's format
@@ -127,6 +109,13 @@ interface EthDepositResponseItem {
   l2_execution: EthExecutionData | null;
 }
 
+/** Relay row. Older backends leave out fields that identify Withdrawal. */
+interface EthWithdrawalExecutionData extends EthExecutionData {
+  vault_nonce?: string;
+  l1_vault?: string;
+  receiver?: string;
+  shares?: string;
+}
 interface EthWithdrawalData {
   id: string;
   nonce: string;
@@ -141,7 +130,7 @@ interface EthWithdrawalData {
 
 interface EthWithdrawalResponseItem {
   l2_withdrawal: EthWithdrawalData;
-  l1_execution: EthExecutionData | null;
+  l1_execution: EthWithdrawalExecutionData | null;
 }
 
 interface EthTransactionsResponseData {
@@ -149,35 +138,44 @@ interface EthTransactionsResponseData {
   withdrawals: EthWithdrawalResponseItem[];
 }
 
-// Function to fetch ETH user transactions
-export async function fetchEthUserTransactions(
-  l1Address: string | null,
-  l2Address: string | null
-): Promise<EthTransactionsResponseData> {
-  try {
-    if (!l1Address || !l2Address) {
-      return { deposits: [], withdrawals: [] };
-    }
+/** USDC deposits and withdrawals of one account. Rejects when backend cannot answer. */
+export async function fetchEthUserTransactions(address: string, signal?: AbortSignal): Promise<EthTransactionsResponseData> {
+  const response = await axios.get<{ success: boolean; data: EthTransactionsResponseData; message: string }>(
+    `${API_BASE_URL}/user/eth/deposit-withdrawal`,
+    { params: { l1_address: address, l2_address: address }, signal },
+  );
+  if (!response.data.success) throw new Error(response.data.message || "Failed to fetch ETH transactions");
+  return response.data.data;
+}
 
-    const response = await axios.get<{ success: boolean, data: EthTransactionsResponseData, message: string }>(
-      `${API_BASE_URL}/user/eth/deposit-withdrawal`,
-      {
-        params: {
-          l1_address: l1Address,
-          l2_address: l2Address,
-        },
-      }
-    );
+// Bounded to uint256: larger value passes as digits and then throws in ABI encoding of payload hash.
+const digits = z.string().refine((value) => /^\d+$/.test(value) && BigInt(value) <= maxUint256);
+const address = z.string().refine((value) => isAddress(value, { strict: false }));
+const depositRow = z.object({ shares: digits, transaction_hash: z.string(), block_timestamp: digits });
+const withdrawalRow = z.object({ nonce: digits, shares: digits, l1_vault: address, receiver: address, transaction_hash: z.string(), block_timestamp: digits });
+// Execution and relay rows are optional evidence. Malformed one counts as absent: its row stays listed.
+const executionRow = z.object({ transaction_hash: z.string() });
+const relayRow = executionRow.extend({ vault_nonce: z.string().optional(), l1_vault: z.string().optional(), receiver: z.string().optional(), shares: z.string().optional() });
 
-    if (!response.data.success) {
-      throw new Error(response.data.message || "Failed to fetch ETH transactions");
-    }
+// Ethereum yield vault address to symbol of its share token.
+const YIELD_VAULTS = new Map(SUPPORTED_ASSETS.map((asset) => [asset.vaultAddresses.ethereum.yieldBearing.toLowerCase(), asset.l2ValueSymbol]));
 
-    return response.data.data;
-  } catch (error) {
-    console.error("Error fetching ETH transactions:", error);
-    return { deposits: [], withdrawals: [] };
-  }
+const sameAddress = (a: string | undefined, b: string) =>
+  a !== undefined && isAddress(a, { strict: false }) && isAddress(b, { strict: false }) && isAddressEqual(a, b);
+const sameInteger = (a: string | undefined, b: string) => a !== undefined && /^\d+$/.test(a) && /^\d+$/.test(b) && BigInt(a) === BigInt(b);
+
+/**
+ * Backend pairs relay with Withdrawal by nonce alone, and each vault counts nonces from zero.
+ * Relay counts only when vault, nonce, receiver and amount are all Withdrawal's.
+ */
+export function matchingRelay(withdrawal: EthWithdrawalData, relay: EthWithdrawalExecutionData | null): EthWithdrawalExecutionData | undefined {
+  if (!relay || !relayRow.safeParse(relay).success) return undefined;
+  const matches =
+    sameInteger(relay.vault_nonce, withdrawal.nonce) &&
+    sameAddress(relay.l1_vault, withdrawal.l1_vault) &&
+    sameAddress(relay.receiver, withdrawal.receiver) &&
+    sameInteger(relay.shares, withdrawal.shares);
+  return matches ? relay : undefined;
 }
 
 export function mapEthApiTransactionsToAppFormat(data: EthTransactionsResponseData) {
@@ -186,9 +184,9 @@ export function mapEthApiTransactionsToAppFormat(data: EthTransactionsResponseDa
   const ethDepositRoute = GetCurrentRoute('deposit', 'ethereum');
   const ethWithdrawRoute = GetCurrentRoute('withdraw', 'ethereum');
 
-  const mappedDeposits = deposits.map(item => {
+  const mappedDeposits = deposits.filter((item) => depositRow.safeParse(item?.l1_deposit).success).map(item => {
     const deposit = item.l1_deposit;
-    const execution = item.l2_execution;
+    const execution = executionRow.safeParse(item.l2_execution).success ? item.l2_execution : null;
     const amount = ethers.formatUnits(deposit.shares, 6); // Assuming USDC (6 decimals)
 
     // Determine status
@@ -213,22 +211,20 @@ export function mapEthApiTransactionsToAppFormat(data: EthTransactionsResponseDa
     };
   });
 
-  const mappedWithdrawals = withdrawals.map(item => {
+  // One malformed row is left out. Without this check its amount or hash would throw and empty whole list.
+  const mappedWithdrawals = withdrawals.filter((item) => withdrawalRow.safeParse(item?.l2_withdrawal).success).map(item => {
     const withdrawal = item.l2_withdrawal;
-    const execution = item.l1_execution;
+    const execution = matchingRelay(withdrawal, item.l1_execution);
     const amount = ethers.formatUnits(withdrawal.shares, 6);
-
-    // Determine status
-    let status: TransactionStatus = 'ExecutedOnL2'; // or 'Processed' on L2?
-    if (execution) {
-      status = 'ExecutedOnL1'; // Finalized
-    }
-
-    // Compute the payload hash from withdrawal data (matching contract logic)
+    // Relayed comes before Claim. Whether it was claimed is vault's to say, not this row's.
+    const status: TransactionStatus = execution ? 'Relayed' : 'ExecutedOnL2';
+    // Lower case: backend's letter case carries no checksum, and hashing refuses mixed case with wrong one.
+    const l1Vault = withdrawal.l1_vault.toLowerCase();
+    const receiver = withdrawal.receiver.toLowerCase();
     const payloadHash = computeWithdrawalPayloadHash(
       withdrawal.nonce,
-      withdrawal.l1_vault,
-      withdrawal.receiver,
+      l1Vault,
+      receiver,
       withdrawal.shares
     );
 
@@ -244,14 +240,14 @@ export function mapEthApiTransactionsToAppFormat(data: EthTransactionsResponseDa
       l1ExplorerUrl: execution?.transaction_hash
         ? (getEvmTxExplorerUrl(ethWithdrawRoute.toNetwork, execution.transaction_hash) ?? undefined)
         : undefined,
-      symbol: "USDC",
+      // Withdrawal amount is in vault shares. Yield vault's shares are not USDC one to one.
+      symbol: YIELD_VAULTS.get(withdrawal.l1_vault.toLowerCase()) ?? "USDC",
       // Additional fields for pending withdrawals
       withdrawalId: withdrawal.nonce, // nonce for claiming
       withdrawalShares: withdrawal.shares, // shares amount
-      withdrawalRecipient: withdrawal.receiver, // L1 recipient address
-      withdrawalL1Vault: withdrawal.l1_vault, // L1 vault address
+      withdrawalRecipient: receiver, // L1 recipient address
+      withdrawalL1Vault: l1Vault, // L1 vault address
       withdrawalPayloadHash: payloadHash, // computed payload hash for checking readiness
-      isPendingClaim: !execution, // true if l1_execution is null
     };
   });
 

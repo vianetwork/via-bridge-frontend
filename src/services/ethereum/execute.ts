@@ -1,0 +1,135 @@
+import type { Config } from "wagmi";
+import { getBytecode, getPublicClient, readContract, simulateContract } from "wagmi/actions";
+import { createWalletClient, custom, type Address, type ContractFunctionArgs, type ContractFunctionName, type ReplacementReason, type TransactionReceipt } from "viem";
+import { estimateContractGas, waitForTransactionReceipt, writeContract } from "viem/actions";
+import type { SendAttempt } from "@/lib/wallet/send-attempt";
+import { TransferFailedError } from "@/services/bridge/sent-transfer";
+import type { TransferStep } from "@/services/bridge/types";
+import { ERC20_ABI, VAULT_ABI } from "./abis";
+import { hasClaimEvent, type WithdrawalKey } from "./claim-status";
+
+const TRANSFER = { signing: "SigningTransfer", confirming: "ConfirmingOrigin" } as const;
+
+/** Where one reviewed transfer is sent from, and how its progress is reported. */
+export interface SendContext {
+  config: Config;
+  attempt: SendAttempt;
+  chainId: number;
+  report: (step: TransferStep) => void;
+  /** Called with hash of transfer itself as soon as wallet returns it, before confirmation. */
+  onSent?: (hash: `0x${string}`) => void;
+}
+
+type Abi = typeof ERC20_ABI | typeof VAULT_ABI;
+type Write<abi extends Abi> = ContractFunctionName<abi, "nonpayable" | "payable">;
+
+function publicClient(config: Config, chainId: number) {
+  const client = getPublicClient(config, { chainId });
+  if (!client) throw new Error(`Chain ${chainId} is not configured`);
+  return client;
+}
+
+/** Contract transfer calls must exist on chain: call to address without code succeeds and does nothing. */
+async function assertContracts({ config, chainId }: SendContext, addresses: Address[]): Promise<void> {
+  const codes = await Promise.all(addresses.map((address) => getBytecode(config, { chainId, address })));
+  const missing = addresses.find((_, index) => !codes[index]);
+  if (missing) throw new Error(`No contract at ${missing} on this network`);
+}
+
+/**
+ * Waits for sent transaction and returns its receipt only when it is transaction that was reviewed.
+ * Adapted from dapp-portal: viem's wait kept, no retry wrapper or Vue refs, typed failure, abort signal, generic messages:
+ * https://github.com/matter-labs/dapp-portal/blob/321753a21ab06f9ae3113e233a8c0304a6bbafa0/composables/zksync/useWithdrawalFinalization.ts#L160-L183
+ */
+export async function confirmTransfer(config: Config, chainId: number, hash: `0x${string}`, signal?: AbortSignal): Promise<TransactionReceipt> {
+  let replacementReason: ReplacementReason | undefined;
+  const receipt = await waitForTransactionReceipt(publicClient(config, chainId), {
+    hash,
+    signal,
+    onReplaced: (replacement) => {
+      replacementReason = replacement.reason;
+    },
+  });
+  // Sped-up ("repriced") transaction has same target, value and calldata: it is same transfer.
+  // Cancelled or otherwise replaced transaction is not, whatever its status.
+  if (replacementReason && replacementReason !== "repriced") {
+    throw new TransferFailedError("The transaction was cancelled or replaced in your wallet and was not sent as reviewed.");
+  }
+  if (receipt.status === "reverted") throw new TransferFailedError("The transaction failed on the network.");
+  // Status node did not state clearly is no outcome: transfer stays unknown.
+  if (receipt.status !== "success") throw new Error("The network gave no readable result for the transaction.");
+  return receipt;
+}
+
+/**
+ * One contract write: checked by simulation on chain's RPC, sent through attempt's wallet, then confirmed.
+ * `signing` is reported when request is handed to wallet, never earlier.
+ */
+async function send<const abi extends Abi, name extends Write<abi>>(
+  context: SendContext,
+  call: { abi: abi; address: Address; functionName: name; args: ContractFunctionArgs<abi, "nonpayable" | "payable", name> },
+  steps: { signing: TransferStep; confirming: TransferStep },
+): Promise<TransactionReceipt> {
+  const { config, attempt, chainId, report } = context;
+  const chain = config.chains.find((candidate) => candidate.id === chainId);
+  if (!chain) throw new Error(`Chain ${chainId} is not configured`);
+  const parameters = { ...call, chainId, account: attempt.address } as Parameters<typeof simulateContract>[1];
+  const { request } = await simulateContract(config, parameters);
+  const gas = await estimateContractGas(publicClient(config, chainId), request as Parameters<typeof estimateContractGas>[1]);
+
+  const wallet = createWalletClient({ account: attempt.address, chain, transport: custom(attempt.wallet, { retryCount: 0 }) });
+  attempt.onPrompt = () => report(steps.signing);
+  const hash = await writeContract(wallet, { ...request, gas } as Parameters<typeof writeContract>[1]).catch((error: unknown) => {
+    throw attempt.stopped ?? error;
+  });
+  if (steps === TRANSFER) context.onSent?.(hash);
+  report(steps.confirming);
+  return confirmTransfer(config, chainId, hash);
+}
+
+/** USDC Deposit from Ethereum: approves vault for amount when needed, then deposits to Recipient on Via. */
+export async function executeEthereumDeposit(context: SendContext, { token, vault, amount, recipient }: {
+  token: Address;
+  vault: Address;
+  amount: bigint;
+  recipient: Address;
+}): Promise<TransactionReceipt> {
+  const { config, attempt, chainId } = context;
+  await assertContracts(context, [token, vault]);
+  const allowance = await readContract(config, { chainId, abi: ERC20_ABI, address: token, functionName: "allowance", args: [attempt.address, vault] });
+  if (allowance < amount) {
+    await send(context, { abi: ERC20_ABI, address: token, functionName: "approve", args: [vault, amount] }, {
+      signing: "SigningApprove",
+      confirming: "ConfirmingApprove",
+    });
+  }
+  return send(context, { abi: VAULT_ABI, address: vault, functionName: "depositWithBridge", args: [amount, recipient] }, TRANSFER);
+}
+
+/** USDC Withdrawal from Via: `vault` is vault on Via, `recipient` address that will claim on Ethereum. */
+export async function executeEthereumWithdrawal(context: SendContext, { vault, shares, recipient }: {
+  vault: Address;
+  shares: bigint;
+  recipient: Address;
+}): Promise<TransactionReceipt> {
+  await assertContracts(context, [vault]);
+  return send(context, { abi: VAULT_ABI, address: vault, functionName: "withdraw", args: [shares, recipient] }, TRANSFER);
+}
+
+/**
+ * Claim on Ethereum vault. It counts only when receipt holds vault's claim event for this Withdrawal:
+ * transaction that succeeded without it paid nothing out.
+ */
+export async function executeEthereumClaim(context: SendContext, { key, nonce, shares, receiver }: {
+  key: WithdrawalKey;
+  nonce: bigint;
+  shares: bigint;
+  receiver: Address;
+}): Promise<TransactionReceipt> {
+  await assertContracts(context, [key.vault]);
+  const receipt = await send(context, { abi: VAULT_ABI, address: key.vault, functionName: "claimWithdrawal", args: [nonce, shares, receiver] }, TRANSFER);
+  if (!hasClaimEvent(receipt.logs, { key, receiver, shares })) {
+    throw new Error("The transaction succeeded but the vault did not record a claim for this withdrawal.");
+  }
+  return receipt;
+}

@@ -1,105 +1,53 @@
-"use client";
-
-import { checkIfEnoughBalance, getUTXOs } from "../bitcoin/utxo";
-import { buildTransaction, broadcastTransaction, finalizeTransaction } from "../bitcoin/transaction";
-import { type UserAddress, BitcoinNetwork } from "../bitcoin/types";
+import { WalletChangedError } from "@/lib/wallet/send-attempt";
+import { broadcastTransaction, buildDepositTransaction, fetchDepositFeeRate, finalizeSignedDeposit } from "@/services/bitcoin/transaction";
+import { getUTXOs } from "@/services/bitcoin/utxo";
+import { askXverse, readBitcoinAccount, type BitcoinAccount } from "@/services/bitcoin/xverse";
 import { BRIDGE_CONFIG } from "@/services/config";
-import { getTransactionExplorerUrl } from "../bitcoin/transaction";
-import { L1_BTC_DECIMALS } from "../constants";
-import { abortablePromise } from "@/utils/promise";
-
-// Interface for deposit parameters
-export interface DepositParams {
-  bitcoinAddress: string
-  bitcoinPublicKey: string
-  recipientViaAddress: string
-  amountInBtc: number
-  signal?: AbortSignal
-}
-
-// Interface for deposit result
-export interface DepositResult {
-  txId: string
-  explorerUrl: string
-}
+import type { TransferStep } from "./types";
 
 /**
- * Executes a deposit from Bitcoin to VIA
+ * Bitcoin Deposit: built for exactly `sats`, signed in Xverse, checked against what was shown, then broadcast.
+ * Wallet is read again right before prompt: transfer reviewed for one account is not signed by another.
  */
-export async function executeDeposit(params: DepositParams): Promise<DepositResult> {
-  const { signTransaction, BitcoinNetworkType } = await import("sats-connect");
-
+export async function executeBitcoinDeposit({ account, recipient, sats, signal, report, onSent }: {
+  account: BitcoinAccount;
+  recipient: string;
+  sats: bigint;
+  signal: AbortSignal;
+  report: (step: TransferStep) => void;
+  /** Called with transaction id before broadcast: id stays known when broadcast outcome is not. */
+  onSent: (txId: string) => void;
+}): Promise<{ txHash: string }> {
   const network = BRIDGE_CONFIG.defaultNetwork;
-  const bridgeAddress = BRIDGE_CONFIG.addresses[network];
-  const satsAmount = Math.floor(params.amountInBtc * 10 ** L1_BTC_DECIMALS);
-
-  const utxos = await getUTXOs(params.bitcoinAddress, network);
-  checkIfEnoughBalance(utxos, satsAmount);
-
-  if (utxos.length === 0) {
-    throw new Error("No UTXOs found. Please fund your wallet with Bitcoin");
-  }
-
-  // Build transaction with automatic UTXO selection
-  const userAddress: UserAddress = {
-    address: params.bitcoinAddress,
-    publicKey: params.bitcoinPublicKey,
-    purpose: "payment",
-  };
-
-  const { psbtBase64, fee, inputCount } = await buildTransaction(utxos, userAddress, {
-    bridgeAddress,
-    l2ReceiverAddress: params.recipientViaAddress,
-    satsAmount,
+  const [utxos, feeRate] = await Promise.all([
+    getUTXOs(account.address, network, signal),
+    fetchDepositFeeRate(network, BRIDGE_CONFIG.maxFeeRate, signal),
+  ]);
+  const deposit = buildDepositTransaction({
+    utxos,
+    payment: account,
+    bridgeAddress: BRIDGE_CONFIG.addresses[network],
+    recipient,
+    sats,
+    feeRate,
     network,
   });
-  console.log("Estimated fee", fee.toString(), ", Number of inputs:", inputCount);
 
-  const bitcoinNetworkType =
-    network === BitcoinNetwork.TESTNET ? BitcoinNetworkType.Testnet4 : BitcoinNetworkType.Mainnet;
-
-  // Request signature from Xverse wallet with abort support
-  const signingPromise = new Promise<any>((resolve, reject) => {
-    // Check if already aborted before starting
-    if (params.signal?.aborted) {
-      reject(params.signal?.reason ?? new Error("Operation aborted"));
-      return;
-    }
-
-    // Set up abort listener (no programmatic cancel in sats-connect)
-    const onAbort = () => {
-      reject(params.signal?.reason ?? new Error("Operation aborted"));
-    };
-    params.signal?.addEventListener("abort", onAbort, { once: true });
-
-    signTransaction({
-      payload: {
-        network: { type: bitcoinNetworkType },
-        message: "Sign VIA deposit transaction",
-        psbtBase64,
-        inputsToSign: [{
-          address: params.bitcoinAddress,
-          signingIndexes: Array.from({ length: inputCount }, (_, i) => i),
-        }],
-        broadcast: false,
-      },
-      onFinish: (response) => {
-        resolve(response);
-      },
-      onCancel: () => {
-        reject(new Error("Transaction signing cancelled in wallet"));
-      },
-    });
+  const current = await readBitcoinAccount();
+  signal.throwIfAborted();
+  if (!current) throw new WalletChangedError("connection");
+  if (current.address !== account.address) throw new WalletChangedError("account");
+  if (current.network !== account.network) throw new WalletChangedError("network");
+  report("SigningTransfer");
+  const signed = await askXverse("signPsbt", {
+    psbt: deposit.psbtBase64,
+    signInputs: { [account.address]: Array.from({ length: deposit.inputCount }, (_, index) => index) },
+    broadcast: false,
   });
 
-  const signedTxResponse = await abortablePromise(signingPromise, params.signal);
-
-  // Finalize and broadcast
-  const rawTx = await finalizeTransaction(signedTxResponse.psbtBase64);
-  const txId = await broadcastTransaction(rawTx, network);
-
-  return {
-    txId,
-    explorerUrl: getTransactionExplorerUrl(txId, network),
-  };
+  const { rawTx, txId } = finalizeSignedDeposit(deposit.tx, signed.psbt);
+  report("Broadcasting");
+  onSent(txId);
+  await broadcastTransaction({ rawTx, txId, network });
+  return { txHash: txId };
 }

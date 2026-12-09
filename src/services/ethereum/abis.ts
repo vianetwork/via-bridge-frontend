@@ -1,23 +1,16 @@
-export const ERC20_ABI = [
-  "function totalSupply() view returns (uint256)",
-  "function decimals() view returns (uint8)",
+import { parseAbi } from "viem";
+
+export const ERC20_ABI = parseAbi([
   "function balanceOf(address account) view returns (uint256)",
   "function allowance(address owner, address spender) view returns (uint256)",
   "function approve(address spender, uint256 amount) returns (bool)",
-  "function transfer(address recipient, uint256 amount) returns (bool)",
-  "function transferFrom(address sender, address recipient, uint256 amount) returns (bool)"
-];
+]);
 
-export const VAULT_ABI = [
-  "function deposit(uint256 amount) external",
-  "function depositWithBridge(uint256 amount, address recipient) external",
-  "function withdraw(uint256 shares, address receiver) payable external",
-  "function withdrawWithBridge(uint256 amount, address recipient) external",
-  "function totalAssets() view returns (uint256)",
-  "function convertToAssets(uint256 shares) view returns (uint256)"
-];
-
-export const BRIDGE_ABI = [
-  "function claimWithdrawal(uint256 nonce, uint256 shares, address l1Receiver) external",
-  "function withdrawalInfo(bytes32 messageHash) view returns (bool isClaimed, uint256 batchNumber)"
-];
+// Fragments match calls and logs of deployed vault proxies. No compiler artifact is published for them.
+export const VAULT_ABI = parseAbi([
+  "function depositWithBridge(uint256 amount, address recipient)",
+  "function withdraw(uint256 shares, address receiver) payable",
+  "function claimWithdrawal(uint256 nonce, uint256 shares, address l1Receiver)",
+  "function withdrawalInfo(bytes32 messageHash) view returns (bool isClaimed, uint256 batchNumber)",
+  "event WithdrawalClaimed(address indexed receiver, uint256 shares, uint256 assets, uint256 exchangeRate, bytes32 indexed messageHash)",
+]);

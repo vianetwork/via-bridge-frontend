@@ -168,3 +168,16 @@ export type BridgeRoute = {
    */
   estimatedTime?: string;
 };
+
+/**
+ * Where transfer is while it is being sent.
+ * Names follow Hyperlane's TransferStatus. "Broadcasting" is bridge's send after signature.
+ * "Signing" step starts when request is handed to wallet. Cancel is offered only before first one.
+ */
+export type TransferStep =
+  | "Preparing"
+  | "SigningApprove"
+  | "ConfirmingApprove"
+  | "SigningTransfer"
+  | "ConfirmingOrigin"
+  | "Broadcasting";

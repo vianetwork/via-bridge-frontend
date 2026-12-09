@@ -2,7 +2,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { EvmWalletSelectorOverlay } from "@/components/wallets/evm-wallet-selector-overlay";
+import { useConnection } from "wagmi";
+import { useConnectDialog } from "@/components/wallets/connect-dialog";
 import ApprovalModal from "@/components/approval-modal";
 import {
   BridgeModeTabs,
@@ -19,41 +20,27 @@ import { Button } from "@/components/ui/button";
 import { ChevronDown, ChevronUp, Clock } from "lucide-react";
 
 import { AssetAndVaultSection } from "@/components/ethereum-bridge/sections/asset-and-vault-section";
-import { DepositSection } from "@/components/ethereum-bridge/sections/deposit-section";
-import { WithdrawSection } from "@/components/ethereum-bridge/sections/withdraw-section";
+import { SubmitSection } from "@/components/ethereum-bridge/sections/submit-section";
 import { ClaimSection } from "@/components/ethereum-bridge/sections/claim-section";
 import { useEthereumBridgeForm } from "@/hooks/use-ethereum-bridge-form";
-import { useWalletState } from "@/hooks/use-wallet-state";
-import { useWalletStore } from "@/store/wallet-store";
+import { useClaimStatuses } from "@/hooks/use-claim";
+import { useTransactionHistory } from "@/hooks/use-transaction-history";
 import { TOKENS } from "@/services/bridge/tokens";
 import { calculateVaultConversion, formatVaultRate } from "@/utils/vault-conversion";
-import { getWalletMetadataByRdns } from "@/utils/wallet-metadata";
 import type { TokenInfo } from "@/services/bridge/types";
 
 export function EthereumBridgeForm() {
   const form = useEthereumBridgeForm();
-  const { ethTransactions, isLoadingTransactions, fetchEthTransactions, selectedWallet } = useWalletStore();
+  const { address } = useConnection();
+  const history = useTransactionHistory({ kind: "ethereum", address });
+  const claims = useClaimStatuses(history.transactions);
+  // Badge counts every withdrawal not yet claimed: its dialog is only way to see ones that are waiting or unknown.
+  const openWithdrawalCount = claims.withdrawals.filter((withdrawal) => claims.statusOf(withdrawal) !== "claimed").length;
+  const openConnect = useConnectDialog((state) => state.setOpen);
   const [showTransactions, setShowTransactions] = useState(false);
-  const [showEvmWalletSelector, setShowEvmWalletSelector] = useState(false);
-
-  const { isMetamaskConnected, isCorrectL1Network, isCorrectViaNetwork, l1Address, viaAddress } = useWalletState();
-  const walletName = getWalletMetadataByRdns(selectedWallet ?? undefined)?.name ?? "Wallet";
-
-  // Derive whether the source wallet is connected and on the correct source chain for the current mode.
-  // e.g. { isConnected: true, isCorrectNetwork: true, isReady: true, networkLabel: "Sepolia" }
-  const sourceWalletStatus = useMemo(() => {
-    const isConnected = isMetamaskConnected && !!(l1Address || viaAddress);
-    const isCorrectNetwork = form.mode === "deposit" ? isCorrectL1Network : isCorrectViaNetwork;
-    return {
-      isConnected,
-      isCorrectNetwork,
-      isReady: isConnected && isCorrectNetwork,
-      networkLabel: form.route.fromNetwork.displayName
-    };
-  }, [isMetamaskConnected, isCorrectL1Network, isCorrectViaNetwork, l1Address, viaAddress, form.mode, form.route.fromNetwork.displayName]);
-
-  // Vault exchange rate for display (kept in UI layer).
-  // e.g. "1 USDC = 1.0234 vUSDC" | "1 vUSDC = 0.9771 USDC" | null
+  const sourceReady = form.source.isConnected && form.source.isCorrectNetwork;
+  const hasBalance = sourceReady && form.maxAmount > 0;
+  const { transfer } = form;
   const exchangeRateDisplay = useMemo(() => {
     if (!form.isYieldEnabled || !form.vaultMetrics.exchangeRate) return null;
     return formatVaultRate(form.vaultMetrics.exchangeRate, form.selectedAsset.symbol, form.selectedAsset.l2ValueSymbol || `v${form.selectedAsset.symbol}`, form.mode);
@@ -143,26 +130,23 @@ export function EthereumBridgeForm() {
     const toToken = form.isYieldEnabled && form.mode === "deposit" ? vaultToken : underlyingToken;
 
     return {
-      fromAmount: summaryState.amountDisplay,
+      fromAmount: transfer.submitted?.draft ?? summaryState.amountDisplay,
       toAmount: summaryState.receiveAmount,
       fromToken,
       toToken,
       fromNetwork: form.route.fromNetwork,
       toNetwork: form.route.toNetwork,
-      recipientAddress: form.recipientAddress || undefined,
+      recipientAddress: transfer.submitted?.recipient,
       networkFee: "Estimated in wallet",
       networkFeeKind: "networkGas" as const,
     };
-  }, [form.selectedAsset, form.isYieldEnabled, form.mode, form.route, form.recipientAddress, summaryState]);
+  }, [form.selectedAsset, form.isYieldEnabled, form.mode, form.route, transfer.submitted, summaryState]);
 
-  const handleResetSuccess = () => {
-    form.resetSuccessResult();
-  };
 
   return (
     <div className="w-full flex justify-center py-8 px-4">
       <div className="w-full max-w-4xl">
-        <BridgeModeTabs mode={form.mode} onModeChange={form.setMode} withdrawBadgeCount={form.readyWithdrawalsCount} onWithdrawBadgeClick={() => form.setClaimModalOpen(true)} />
+        <BridgeModeTabs mode={form.mode} onModeChange={form.setMode} withdrawBadgeCount={openWithdrawalCount} onWithdrawBadgeClick={() => form.setClaimModalOpen(true)} />
 
         <div className="bg-white border border-slate-200 rounded-2xl shadow-xs">
           <div className="text-center mb-4 pt-8 px-8">
@@ -172,17 +156,18 @@ export function EthereumBridgeForm() {
 
           <AssetAndVaultSection selectedAssetSymbol={form.selectedAssetSymbol} onSelectAsset={form.setSelectedAssetSymbol} isYieldEnabled={form.isYieldEnabled} onToggleYield={form.setIsYieldEnabled} apy={apyDisplay} tvl={tvlDisplay} exchangeRateDisplay={exchangeRateDisplay} />
 
-          <ClaimSection isOpen={form.isClaimModalOpen} onOpenChange={form.setClaimModalOpen} onReadyCountChange={form.setReadyWithdrawalsCount} />
+          <ClaimSection isOpen={form.isClaimModalOpen} onOpenChange={form.setClaimModalOpen} claims={claims} />
 
           <form className="px-8 pb-8">
             <NetworkLaneSelector route={form.route} onSwap={form.toggleMode} />
 
-            <SourceWalletBanner walletType="evm" isConnected={sourceWalletStatus.isConnected} isCorrectNetwork={sourceWalletStatus.isCorrectNetwork} targetNetworkLabel={sourceWalletStatus.networkLabel} onConnect={() => setShowEvmWalletSelector(true)} onSwitchNetwork={() => form.ensureOnSourceNetwork().catch(console.warn)} />
+            <SourceWalletBanner walletType="evm" {...form.source} targetNetworkLabel={form.route.fromNetwork.displayName} onConnect={() => openConnect(true)} onSwitchNetwork={form.switchToSourceNetwork} />
 
             {/* Gate amount inputs on wallet readiness to avoid confusing partial states (no wallet / wrong chain / zero balance). */}
-            {sourceWalletStatus.isReady && form.balance && form.walletBalance > 0 && (
-              <div className="space-y-6 mb-8">
-                <TransferAmountInput value={form.amount} onChange={form.handleAmountChange} onMax={form.handleMax} unit={form.amountUnit} placeHolder="0.0" maxDisabled={!form.balance || form.walletBalance <= 0} />
+            {hasBalance && (
+              <div className="space-y-2 mb-8">
+                <TransferAmountInput value={form.draft} onChange={form.setDraft} onMax={form.handleMax} unit={form.amountUnit} placeHolder="0.0" />
+                {form.amountError && <p role="alert" className="text-sm text-red-600">{form.amountError}</p>}
               </div>
             )}
 
@@ -190,7 +175,7 @@ export function EthereumBridgeForm() {
               <AvailableBalanceDisplay balance={form.balance} unit={form.amountUnit} isLoading={form.isLoadingBalance} />
             </div>
 
-            {sourceWalletStatus.isReady && form.balance && form.walletBalance > 0 && (
+            {hasBalance && (
               <div className="mb-6">
                 <AmountSlider value={form.inputAmount} max={form.maxAmount} onChange={form.handleSliderChange} unit={form.amountUnit} decimals={form.selectedAsset.decimals} />
               </div>
@@ -200,19 +185,31 @@ export function EthereumBridgeForm() {
               <TransactionSummaryCard amount={summaryState.amountDisplay} fee="Estimated in wallet" feeKind="networkGas" netReceive={summaryState.receiveAmount} unit={form.amountUnit} netReceiveUnit={summaryState.receiveUnit} showConversion={summaryState.showConversion} />
             </div>
 
-            {form.mode === "deposit" ? (
-              <DepositSection amount={form.amount} recipient={form.recipientAddress} onRecipientChange={form.setRecipientAddress} onSubmit={form.submit} isSubmitting={form.isSubmitting} error={form.submitError} />
-            ) : (
-              <WithdrawSection amount={form.amount} recipient={form.recipientAddress} onRecipientChange={form.setRecipientAddress} expectedReceive={expectedReceiveDisplay} onSubmit={form.submit} isSubmitting={form.isSubmitting} />
-            )}
-
+            <SubmitSection
+              mode={form.mode}
+              manualRecipient={form.manualRecipient}
+              onManualRecipientChange={form.setManualRecipient}
+              expectedReceive={expectedReceiveDisplay}
+              canSubmit={form.canSubmit}
+              isSubmitting={transfer.isPending}
+              validationMessage={form.validationMessage}
+              error={transfer.errorMessage}
+              onSubmit={form.submit}
+            />
             <div className="mt-8">
+              {/* Badge on Withdraw tab shows only while something is unclaimed: this entry stays for claimed rows. */}
+              {claims.withdrawals.length > 0 && (
+                <Button variant="ghost" className="flex items-center justify-between w-full py-2 text-sm font-medium" onClick={() => form.setClaimModalOpen(true)}>
+                  <span>Withdrawals and claims</span>
+                  <span className="bg-primary/10 text-primary text-xs rounded-full px-2 py-0.5">{claims.withdrawals.length}</span>
+                </Button>
+              )}
               <Button variant="ghost" className="flex items-center justify-between w-full py-2 text-sm font-medium" onClick={() => setShowTransactions(!showTransactions)}>
                 <div className="flex items-center gap-2">
                   <Clock className="h-4 w-4" />
                   <span>Transaction History</span>
-                  {ethTransactions.length > 0 && (
-                    <span className="bg-primary/10 text-primary text-xs rounded-full px-2 py-0.5">{ethTransactions.length}</span>
+                  {history.transactions.length > 0 && (
+                    <span className="bg-primary/10 text-primary text-xs rounded-full px-2 py-0.5">{history.transactions.length}</span>
                   )}
                 </div>
                 {showTransactions ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
@@ -220,36 +217,16 @@ export function EthereumBridgeForm() {
 
               {showTransactions && (
                 <div className="w-full mt-2">
-                  {/* Ethereum bridge view: hide BTC entries (those belong on the Bitcoin bridge). */}
-                  <TransactionHistory isLoading={isLoadingTransactions} onRefresh={fetchEthTransactions} transactions={ethTransactions} excludeSymbol="BTC" />
+                  <TransactionHistory isLoading={history.isLoading} onRefresh={history.refresh} transactions={history.transactions} />
                 </div>
               )}
             </div>
           </form>
 
-          <TransactionSuccessDialog
-            open={form.successResult !== null}
-            onOpenChange={(open) => !open && handleResetSuccess()}
-            result={form.successResult}
-            onReset={handleResetSuccess}
-          />
-
-          <ApprovalModal
-            open={form.approvalOpen}
-            onOpenChange={form.setApprovalOpen}
-            onCancel={form.cancelSubmit}
-            direction={form.mode}
-            title="Waiting for Approval"
-            walletName={walletName}
-            transactionData={approvalTransactionData}
-          />
+          <TransactionSuccessDialog open={transfer.result !== undefined} onOpenChange={(open) => !open && form.resetForm()} result={transfer.result ?? null} onReset={form.resetForm} />
+          <ApprovalModal open={transfer.isPending} step={transfer.step} onCancel={transfer.canCancel ? transfer.cancel : undefined} transactionData={approvalTransactionData} />
         </div>
       </div>
-
-      {/* EVM Wallet Selector Modal */}
-      {showEvmWalletSelector && (
-        <EvmWalletSelectorOverlay onClose={() => setShowEvmWalletSelector(false)} />
-      )}
     </div>
   );
 }

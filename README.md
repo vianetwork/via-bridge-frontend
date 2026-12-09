@@ -92,15 +92,16 @@ npm run preview  # builds, then serves out/ locally with wrangler
 
 ### Key Components
 
-- **Wallet Store** (`src/store/wallet-store.tsx`): Centralized wallet state management
-- **Ethereum Provider Utils** (`src/utils/ethereum-provider.ts`): Safe provider detection and conflict resolution
-- **Wallet State Hook** (`src/hooks/use-wallet-state.tsx`): React hook for wallet interactions
-- **Bridge Interface** (`src/components/bridge-interface.tsx`): Main UI component
+- **Wallets** (`src/lib/wagmi/config.ts`, `src/hooks/use-bitcoin-wallet.ts`): wagmi finds browser wallets, Xverse is read through TanStack Query
+- **Check before sending** (`src/lib/wallet/send-attempt.ts`): the wallet, account and network a transfer was reviewed with, checked at every signing or sending request
+- **Transfers** (`src/hooks/use-transfer.ts`, `src/services/bridge/`, `src/services/ethereum/execute.ts`): one mutation per transfer, with named steps
+- **Claims** (`src/hooks/use-claim.ts`, `src/services/ethereum/claim-status.ts`): claim status from the vault and the backend
+- **Bridge Interface** (`src/components/bridge-interface.tsx`, `src/components/ethereum-bridge/`): the two bridge pages
 
 ### Security Features
 
-- Provider conflict detection and resolution
-- Network validation and automatic switching
+- Wallet, account and network checked at the moment of sending
+- Exact amounts: typed text is never rewritten
 - Production-safe error handling
 - Security headers in production
 
