@@ -194,6 +194,7 @@ export function EthereumBridgeForm() {
               isSubmitting={transfer.isPending}
               validationMessage={form.validationMessage}
               error={transfer.errorMessage}
+              errorExplorerUrl={form.sentExplorerUrl}
               onSubmit={form.submit}
             />
             <div className="mt-8">

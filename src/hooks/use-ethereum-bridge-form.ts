@@ -15,7 +15,7 @@ import { EthereumSepolia, ViaTestnet } from "@/lib/wagmi/chains";
 import { createSendAttempt, type ReviewedWallet } from "@/lib/wallet/send-attempt";
 import { getEvmTxExplorerUrl } from "@/services/bridge/explorer";
 import { GetCurrentRoute } from "@/services/bridge/routes";
-import { trackSentTransfer } from "@/services/bridge/sent-transfer";
+import { TransferUnconfirmedError, trackSentTransfer } from "@/services/bridge/sent-transfer";
 import type { BridgeRoute } from "@/services/bridge/types";
 import { ERC20_ABI } from "@/services/ethereum/abis";
 import { getAssetAddress, SUPPORTED_ASSETS, type SupportedAsset } from "@/services/ethereum/config";
@@ -191,6 +191,9 @@ export function useEthereumBridgeForm() {
       transfer.submit({ route, asset: selectedAsset, isYield: isYieldEnabled, draft, units, unit: amountUnit, recipient: getAddress(recipient), wallet });
     },
     transfer,
+    /** Explorer page of transfer that was sent with unknown outcome. */
+    sentExplorerUrl:
+      transfer.error instanceof TransferUnconfirmedError && transfer.submitted ? (getEvmTxExplorerUrl(transfer.submitted.route.fromNetwork, transfer.error.txHash) ?? undefined) : undefined,
     resetForm,
     isClaimModalOpen,
     setClaimModalOpen,

@@ -22,12 +22,19 @@ export function useTransfer<Variables, Result>(run: (variables: Variables, trans
   const queryClient = useQueryClient();
   // Second click before first render of pending state must not start second transfer.
   const running = useRef(false);
+  // Set in same turn as first wallet prompt: Cancel pressed before next render must not hide sent transfer.
+  const prompted = useRef(false);
   const mutation = useMutation({
     mutationFn: (variables: Variables) => {
       const { signal } = (controller.current = new AbortController());
       setStep("Preparing");
+      prompted.current = false;
+      const report = (next: TransferStep) => {
+        if (next !== "Preparing") prompted.current = true;
+        setStep(next);
+      };
       // After Cancel, error of read that was running is not shown: outcome is Cancel.
-      return run(variables, { signal, report: setStep }).catch((error: unknown) => {
+      return run(variables, { signal, report }).catch((error: unknown) => {
         signal.throwIfAborted();
         throw error;
       });
@@ -51,7 +58,9 @@ export function useTransfer<Variables, Result>(run: (variables: Variables, trans
     isPending: mutation.isPending,
     step,
     canCancel: mutation.isPending && step === "Preparing",
-    cancel: () => controller.current?.abort(),
+    cancel: () => {
+      if (!prompted.current) controller.current?.abort();
+    },
     submitted: mutation.isIdle ? undefined : mutation.variables,
     result: mutation.data,
     error: failure,

@@ -12,11 +12,13 @@ interface SubmitSectionProps {
   isSubmitting: boolean;
   validationMessage: string;
   error: string | null;
+  /** Link shown with error when transfer was sent but its outcome is unknown. */
+  errorExplorerUrl?: string;
   onSubmit: () => void;
 }
 
 /** Recipient field and submit button of USDC Deposit or Withdrawal. */
-export function SubmitSection({ mode, manualRecipient, onManualRecipientChange, expectedReceive, canSubmit, isSubmitting, validationMessage, error, onSubmit }: SubmitSectionProps) {
+export function SubmitSection({ mode, manualRecipient, onManualRecipientChange, expectedReceive, canSubmit, isSubmitting, validationMessage, error, errorExplorerUrl, onSubmit }: SubmitSectionProps) {
   const isDeposit = mode === "deposit";
   const action = isDeposit ? "Deposit" : "Withdraw";
   return (
@@ -37,7 +39,19 @@ export function SubmitSection({ mode, manualRecipient, onManualRecipientChange, 
       >
         {isSubmitting ? "Processing..." : validationMessage || action}
       </button>
-      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-red-600">
+          {error}
+          {errorExplorerUrl && (
+            <>
+              {" "}
+              <a href={errorExplorerUrl} target="_blank" rel="noopener noreferrer" className="underline">
+                Open the transaction in the explorer
+              </a>
+            </>
+          )}
+        </p>
+      )}
     </div>
   );
 }
