@@ -34,14 +34,14 @@ export function AssetSelectionDialog({ selectedSymbol, onSelect, trigger }: Asse
           {SUPPORTED_ASSETS.map((asset) => {
             const isActive = asset.active;
             return (
-              <div
+              <button
+                type="button"
                 key={asset.symbol}
-                className={`flex items-center justify-between p-4 rounded-lg border transition-colors ${
-                  isActive ? "cursor-pointer hover:bg-slate-50" : "opacity-50 cursor-not-allowed bg-slate-100"
+                disabled={!isActive}
+                className={`w-full text-left flex items-center justify-between p-4 rounded-lg border transition-colors ${
+                  isActive ? "hover:bg-slate-50" : "opacity-50 cursor-not-allowed bg-slate-100"
                 } ${selectedSymbol === asset.symbol ? "border-primary bg-primary/5" : "border-border"}`}
-                onClick={() => {
-                  if (isActive) handleSelect(asset.symbol);
-                }}
+                onClick={() => handleSelect(asset.symbol)}
               >
                 <div className="flex items-center gap-3">
                   <div className="relative h-8 w-8 rounded-full overflow-hidden">
@@ -53,7 +53,7 @@ export function AssetSelectionDialog({ selectedSymbol, onSelect, trigger }: Asse
                   </div>
                 </div>
                 {!isActive && <span className="text-xs text-muted-foreground">(Coming Soon)</span>}
-              </div>
+              </button>
             );
           })}
         </div>

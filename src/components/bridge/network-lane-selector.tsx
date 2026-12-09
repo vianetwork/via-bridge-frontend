@@ -41,7 +41,7 @@ function NetworkChip({ label, networkName, icon }: NetworkChipProps) {
   const fallbackText = networkName.charAt(0).toUpperCase();
 
   return (
-    <button type="button" className={cn("group w-full rounded-xl sm:rounded-2xl", "bg-white border-slate-200", "px-3 sm:px-4 py-2 sm:py-3", "text-left shadow-xs hover:shadow-sm transition-shadow")} aria-label={`${label} ${networkName}`}>
+    <div className={cn("w-full rounded-xl sm:rounded-2xl", "bg-white border-slate-200", "px-3 sm:px-4 py-2 sm:py-3", "text-left shadow-xs")}>
       {/*Label: "From" or "To"*/}
       <div className="text-[10px] sm:text-xs uppercase tracking-wide text-slate-500">{label}</div>
 
@@ -62,7 +62,7 @@ function NetworkChip({ label, networkName, icon }: NetworkChipProps) {
         </div>
         <div className="font-semibold text-slate-900">{networkName}</div>
       </div>
-    </button>
+    </div>
   );
 }
 

@@ -108,6 +108,16 @@ describe("useTransfer", () => {
     await shows(() => expect(transfer.submitted).toEqual({ amount: "1" }));
   });
 
+  it("keeps its review when the form is reset while it runs", async () => {
+    const chain = controlled();
+    await mount(chain.run);
+    await submit("1");
+    await shows(() => expect(transfer.isPending).toBe(true));
+    await settled(() => transfer.reset());
+    expect(transfer.submitted).toEqual({ amount: "1" });
+    expect(transfer.isPending).toBe(true);
+  });
+
   it("ends without an error when the person cancels", async () => {
     const flow = controlled();
     await mount(flow.run);

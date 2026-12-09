@@ -1,23 +1,22 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { formatUnits } from "ethers";
-import { getAddress, type Address } from "viem";
+import { erc20Abi, formatUnits, getAddress, type Address } from "viem";
 import { useConfig, useConnection, useReadContract } from "wagmi";
 import { useSwitchNetwork } from "@/hooks/use-switch-network";
 import { useRecipientWallet } from "@/components/address-field-with-wallet";
+import type { TransferReview } from "@/components/approval-modal";
 import type { BridgeMode } from "@/components/bridge/bridge-mode-tabs";
+import type { TransferSummary } from "@/components/bridge/transaction-summary-card";
 import type { TransactionResult } from "@/components/bridge/transaction-success-dialog";
-import { useAaveData } from "@/hooks/use-aave-data";
 import { useTransfer } from "@/hooks/use-transfer";
-import { useVaultMetrics } from "@/hooks/use-vault-metrics";
+import { depositRefusal, formatDown, useVaultQuote, type Read } from "@/hooks/use-vault-quote";
 import { EthereumSepolia, ViaTestnet } from "@/lib/wagmi/chains";
 import { createSendAttempt, type ReviewedWallet } from "@/lib/wallet/send-attempt";
 import { getEvmTxExplorerUrl } from "@/services/bridge/explorer";
 import { GetCurrentRoute } from "@/services/bridge/routes";
 import { TransferUnconfirmedError, trackSentTransfer } from "@/services/bridge/sent-transfer";
-import type { BridgeRoute } from "@/services/bridge/types";
-import { ERC20_ABI } from "@/services/ethereum/abis";
+import type { BridgeRoute, TokenInfo } from "@/services/bridge/types";
 import { getAssetAddress, SUPPORTED_ASSETS, type SupportedAsset } from "@/services/ethereum/config";
 import { executeEthereumDeposit, executeEthereumWithdrawal } from "@/services/ethereum/execute";
 import { BRIDGE_CONFIG } from "@/services/config";
@@ -32,13 +31,29 @@ interface Submitted {
   isYield: boolean;
   draft: string;
   units: bigint;
+  /** Decimals of what is sent, read from its contract. */
+  decimals: number;
   /** Symbol of what is sent: token for Deposit, vault's share token for Withdrawal. */
   unit: string;
   recipient: Address;
   wallet: ReviewedWallet;
+  review: TransferReview;
 }
 
 const vaultOf = (vaults: { standard: string; yieldBearing: string }, isYield: boolean) => getAddress(isYield ? vaults.yieldBearing : vaults.standard);
+
+const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 2 });
+
+/** Read as text: "…" until known, `failed` when it could not be read. */
+function textOf<T>(read: Read<T>, format: (value: T) => string | undefined, failed: string): string {
+  if (read.status === "error") return failed;
+  return (read.status === "ready" && format(read.value)) || "…";
+}
+
+const NOTE = {
+  deposit: "Shares are minted at the vault's rate when the deposit reaches Ethereum.",
+  withdraw: "The payout is set on Ethereum when the withdrawal batch finalizes.",
+};
 
 export function useEthereumBridgeForm() {
   const [mode, setMode] = useState<BridgeMode>("deposit");
@@ -57,39 +72,33 @@ export function useEthereumBridgeForm() {
   const route = useMemo(() => GetCurrentRoute(mode, "ethereum"), [mode]);
   const sourceChainId = isDeposit ? EthereumSepolia.id : ViaTestnet.id;
   const selectedAsset = SUPPORTED_ASSETS.find((asset) => asset.symbol === selectedAssetSymbol) ?? defaultAsset;
-  const { decimals } = selectedAsset;
+  const shareSymbol = selectedAsset.l2ValueSymbol || `v${selectedAsset.symbol}`;
 
-  const { apys: aaveApys, isLoading: isLoadingApy } = useAaveData();
-  const { metrics: vaultMetrics, isLoading: isLoadingVaultMetrics } = useVaultMetrics({ assetSymbol: selectedAssetSymbol, isYieldEnabled });
-
-  // Deposit spends token on Ethereum. Withdrawal spends vault's shares on Via, which Via vault itself holds as token.
-  const viaVault = vaultOf(selectedAsset.vaultAddresses.via, isYieldEnabled);
-  const balanceRead = useReadContract({
-    abi: ERC20_ABI,
-    address: isDeposit ? getAddress(getAssetAddress(selectedAsset)) : viaVault,
-    functionName: "balanceOf",
-    args: evm.address && [evm.address],
-    chainId: sourceChainId,
-    query: { enabled: evm.address !== undefined },
-  });
+  // Deposit spends token on Ethereum. Withdrawal spends Via vault's shares, which Via vault itself holds as token.
+  // Decimals come from what is spent, so a failed Ethereum read never blocks a Withdrawal.
+  const spent = { chainId: sourceChainId, abi: erc20Abi, address: isDeposit ? getAddress(getAssetAddress(selectedAsset)) : vaultOf(selectedAsset.vaultAddresses.via, isYieldEnabled) } as const;
+  const decimalsRead = useReadContract({ ...spent, functionName: "decimals" });
+  const balanceRead = useReadContract({ ...spent, functionName: "balanceOf", args: evm.address && [evm.address], query: { enabled: evm.address !== undefined } });
+  const decimals = decimalsRead.data;
   const balanceUnits = evm.address ? balanceRead.data : undefined;
 
-  const parsed = parseAmountDraft(draft, decimals);
-  const units = parsed.status === "valid" ? parsed.units : undefined;
+  const parsed = parseAmountDraft(draft, decimals ?? selectedAsset.decimals);
+  const units = parsed.status === "valid" && decimals !== undefined ? parsed.units : undefined;
   const recipientWallet = useRecipientWallet(isDeposit ? "via" : "ethereum");
   const recipient = manualRecipient ?? recipientWallet.address ?? "";
+  const amountUnit = isYieldEnabled && !isDeposit ? shareSymbol : selectedAsset.symbol;
+  const receiveUnit = isYieldEnabled && isDeposit ? shareSymbol : selectedAsset.symbol;
 
-  const amountUnit = isYieldEnabled && !isDeposit ? selectedAsset.l2ValueSymbol || `v${selectedAsset.symbol}` : selectedAsset.symbol;
-  const source = {
-    isConnected: evm.address !== undefined,
-    isCorrectNetwork: evm.chainId === sourceChainId,
-  };
+  const quote = useVaultQuote({ deposit: isDeposit, vault: vaultOf(selectedAsset.vaultAddresses.ethereum, isYieldEnabled), assetDecimals: selectedAsset.decimals, units: isYieldEnabled ? units : undefined });
+  const { estimate, receiveDecimals } = quote;
 
-  const transfer = useTransfer(async ({ route, asset, isYield, draft, units, unit, recipient, wallet }: Submitted, { signal, report }): Promise<TransactionResult> => {
+  const source = { isConnected: evm.address !== undefined, isCorrectNetwork: evm.chainId === sourceChainId };
+
+  const transfer = useTransfer(async ({ route, asset, isYield, draft, units, decimals, unit, recipient, wallet }: Submitted, { signal, report }): Promise<TransactionResult> => {
     const deposit = route.direction === "deposit";
     const chainId = deposit ? EthereumSepolia.id : ViaTestnet.id;
     const explorerUrlOf = (hash: string) => getEvmTxExplorerUrl(route.fromNetwork, hash) ?? "";
-    const rows = savedRowsOf(chainId, (hash) => ({ type: route.direction, chainId, hash, from: wallet.address, amount: formatUnits(units, asset.decimals), symbol: unit }));
+    const rows = savedRowsOf(chainId, (hash) => ({ type: route.direction, chainId, hash, from: wallet.address, amount: formatUnits(units, decimals), symbol: unit }));
     const { txHash } = await trackSentTransfer(rows, async (onSent) => {
       const attempt = await createSendAttempt({ config, chainId, signal, reviewed: wallet });
       try {
@@ -118,6 +127,21 @@ export function useEthereumBridgeForm() {
     };
   });
 
+  const receive = ((): string => {
+    if (!isYieldEnabled) return `${draft.trim() || "0"} ${receiveUnit}`;
+    if (estimate.status === "error") return "Estimate unavailable";
+    if (estimate.status !== "ready" || receiveDecimals === undefined) return units === undefined ? "—" : "…";
+    return `${formatUnits(estimate.value, receiveDecimals)} ${receiveUnit}`;
+  })();
+  const summary: TransferSummary = {
+    amount: `${draft.trim() || "0"} ${amountUnit}`,
+    fee: "Estimated in wallet",
+    feeKind: "networkGas",
+    receive,
+    estimated: isYieldEnabled,
+    note: isYieldEnabled ? NOTE[mode] : undefined,
+  };
+
   const validationMessage = (() => {
     if (!source.isConnected) return "Connect your EVM wallet";
     if (!source.isCorrectNetwork) return `Switch to ${route.fromNetwork.displayName}`;
@@ -125,57 +149,75 @@ export function useEthereumBridgeForm() {
     if (!verifyRecipientAddress(recipient, "evm", BRIDGE_CONFIG.defaultNetwork)) return `Enter a valid ${route.toNetwork.displayName} address`;
     if (parsed.status === "empty") return "Enter transfer amount";
     if (parsed.status === "invalid") return parsed.error;
-    if (balanceUnits !== undefined && parsed.units > balanceUnits) return "Amount is more than the available balance";
-    return "";
+    if (decimalsRead.isError || balanceRead.isError) return "Could not read your balance";
+    if (decimals === undefined || balanceUnits === undefined || balanceRead.isFetching) return "Reading your balance…";
+    if (parsed.units > balanceUnits) return "Amount is more than the available balance";
+    // A Withdrawal is sent without estimate: its payout is set later on Ethereum.
+    return isYieldEnabled && isDeposit ? depositRefusal(estimate) : "";
   })();
-  const canSubmit = validationMessage === "" && units !== undefined && !transfer.isPending;
+  const canSubmit = validationMessage === "" && units !== undefined && decimals !== undefined && !transfer.isPending;
 
   const resetForm = () => {
+    if (transfer.isPending) return;
     transfer.reset();
     setDraft("");
     setManualRecipient(null);
   };
   const changeMode = (next: BridgeMode) => {
+    if (transfer.isPending) return;
     setMode(next);
     resetForm();
   };
+  const whenIdle =
+    <T,>(set: (value: T) => void) =>
+    (value: T) => {
+      if (!transfer.isPending) set(value);
+    };
+
+  const tokenOf = (symbol: string): TokenInfo => ({ symbol, name: symbol, decimals: selectedAsset.decimals, icon: selectedAsset.icon });
 
   return {
     mode,
     setMode: changeMode,
     toggleMode: () => changeMode(isDeposit ? "withdraw" : "deposit"),
     selectedAssetSymbol,
-    setSelectedAssetSymbol,
+    setSelectedAssetSymbol: whenIdle(setSelectedAssetSymbol),
     selectedAsset,
     isYieldEnabled,
-    setIsYieldEnabled,
+    setIsYieldEnabled: whenIdle(setIsYieldEnabled),
     draft,
     setDraft,
     amountError: parsed.status === "invalid" ? parsed.error : null,
-    /** Amount as number, for slider and conversion preview only. What is sent is `units`. */
-    inputAmount: units === undefined ? 0 : Number(formatUnits(units, decimals)),
-    balance: balanceUnits === undefined ? null : formatUnits(balanceUnits, decimals),
-    maxAmount: balanceUnits === undefined ? 0 : Number(formatUnits(balanceUnits, decimals)),
-    isLoadingBalance: balanceRead.isLoading,
-    handleMax: () => balanceUnits !== undefined && setDraft(formatUnits(balanceUnits, decimals)),
-    handleSliderChange: (value: number) => setDraft(value.toFixed(decimals)),
+    /** Amount as number, for slider only. What is sent is `units`. */
+    inputAmount: units === undefined || decimals === undefined ? 0 : Number(formatUnits(units, decimals)),
+    balance: balanceUnits === undefined || decimals === undefined ? null : formatUnits(balanceUnits, decimals),
+    maxAmount: balanceUnits === undefined || decimals === undefined ? 0 : Number(formatUnits(balanceUnits, decimals)),
+    decimals: decimals ?? selectedAsset.decimals,
+    isLoadingBalance: balanceRead.isLoading || decimalsRead.isLoading,
+    retryBalance: decimalsRead.isError || balanceRead.isError ? () => void Promise.all([decimalsRead.refetch(), balanceRead.refetch()]) : undefined,
+    handleMax: () => balanceUnits !== undefined && decimals !== undefined && setDraft(formatUnits(balanceUnits, decimals)),
+    handleSliderChange: (value: number) => setDraft(value.toFixed(decimals ?? selectedAsset.decimals)),
     amountUnit,
     route,
     source,
     isSwitchingNetwork,
     switchToSourceNetwork: () => switchChain({ chainId: sourceChainId }),
-    aaveApys,
-    isLoadingApy,
-    vaultMetrics,
-    isLoadingVaultMetrics,
+    /** Vault card figures. Yield is not measured yet, so none is shown as the vault's. */
+    vault: {
+      apy: isYieldEnabled ? "Vault yield unavailable" : "None",
+      tvl: textOf(quote.tvl, (assets) => usd.format(Number(formatUnits(assets, selectedAsset.decimals))), "Could not be read"),
+      rate: isYieldEnabled ? `1 ${amountUnit} ≈ ${textOf(quote.rate, (one) => receiveDecimals === undefined ? undefined : formatDown(one, receiveDecimals, 4), "unavailable")} ${receiveUnit}` : null,
+    },
+    summary,
     manualRecipient,
-    setManualRecipient,
+    setManualRecipient: whenIdle(setManualRecipient),
     validationMessage,
     canSubmit,
     submit: () => {
-      if (!canSubmit || !evm.address || !evm.connector) return;
+      if (!canSubmit || units === undefined || decimals === undefined || !evm.address || !evm.connector) return;
       const wallet = { address: evm.address, connectorUid: evm.connector.uid };
-      transfer.submit({ route, asset: selectedAsset, isYield: isYieldEnabled, draft, units, unit: amountUnit, recipient: getAddress(recipient), wallet });
+      const review = { ...summary, fromNetwork: route.fromNetwork, toNetwork: route.toNetwork, fromToken: tokenOf(amountUnit), toToken: tokenOf(receiveUnit), recipient };
+      transfer.submit({ route, asset: selectedAsset, isYield: isYieldEnabled, draft, units, decimals, unit: amountUnit, recipient: getAddress(recipient), wallet, review });
     },
     transfer,
     /** Explorer page of transfer that was sent with unknown outcome. */

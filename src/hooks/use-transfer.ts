@@ -65,6 +65,9 @@ export function useTransfer<Variables, Result>(run: (variables: Variables, trans
     result: mutation.data,
     error: failure,
     errorMessage: failure ? errorMessage(failure) : null,
-    reset: mutation.reset,
+    /** Clears outcome. Refused while transfer runs: its review and result must stay. */
+    reset: () => {
+      if (!running.current) mutation.reset();
+    },
   };
 }

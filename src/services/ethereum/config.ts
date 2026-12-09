@@ -1,10 +1,3 @@
-import { EthereumSepolia } from "@/lib/wagmi/chains";
-
-// Aave V3 "Pool" Contract Addresses (keyed by chainId)
-export const AAVE_POOL_ADDRESSES: Record<number, string> = {
-  [EthereumSepolia.id]: "0x6Ae43d3271ff6888e7Fc43Fd7321a503ff738951",
-};
-
 /** Vault addresses for a supported asset on each network */
 interface AssetVaultAddresses {
   /** Vault addresses on Ethereum L1 (Sepolia for testnet) */
@@ -38,8 +31,6 @@ export interface SupportedAsset {
   decimals: number;
   minAmount: string;
   active: boolean;
-  apy: string;
-  tvl: string;
   addresses: AssetAddresses;
   vaultAddresses: AssetVaultAddresses;
 }
@@ -53,8 +44,6 @@ export const SUPPORTED_ASSETS: SupportedAsset[] = [
     decimals: 6,
     minAmount: "0.000001", // Minimum amount to deposit/withdraw (0.000001 USDC)
     active: true,
-    apy: "Not available",
-    tvl: "Not available",
     addresses: {
       sepolia: "0x94a9d9ac8a22534e3faca9f4e7f2e2cf85d5e4c8", // Custom Sepolia USDC
     },
@@ -77,8 +66,6 @@ export const SUPPORTED_ASSETS: SupportedAsset[] = [
     decimals: 6,
     minAmount: "0.000001", // Minimum amount to deposit/withdraw (0.000001 USDT)
     active: false,
-    apy: "4.8%", // Default fallback
-    tvl: "$8.2M",
     addresses: {
       sepolia: "0xaA8E23Fb1079EA71e0a56F48a2aA51851D8433D0", // Standard Sepolia USDT
     },

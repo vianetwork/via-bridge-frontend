@@ -1,128 +1,49 @@
-// src/components/bridge/transaction-summary-card.tsx
 "use client";
-import { useMemo } from "react";
+
 import { cn } from "@/lib/utils";
 
-export type TransactionFeeKind = "networkGas" | "viaVerifier";
+type TransactionFeeKind = "networkGas" | "viaVerifier";
 
-interface TransactionSummaryCardProps {
-  /** Transfer amount as string (e.g., "0.00064965") */
+/** What summary of one transfer shows. Amounts carry their unit. */
+export interface TransferSummary {
   amount: string;
-  /** Network fee as string (e.g., "100 sats") */
   fee: string;
-  /** Fee category used to render helper copy under the fee label */
-  feeKind?: TransactionFeeKind;
-  /** Net amount to receive as string (e.g., "0.00064865") */
-  netReceive: string;
-  /** Unit to display for transfer amount (e.g, "BTC", "USDC", "vUSDC" */
-  unit: string;
-  /** Unit to display for net receive (e.g, "BTC", "USDC"). If not provided, uses unit */
-  netReceiveUnit?: string;
-  /** Show conversion calculation (e.g., "X vUSDC × Y = Z USDC") */
-  showConversion?: boolean;
-  /** Conversion rate (calculated from amounts if not provided) */
-  conversionRate?: string;
-  /** Additional CSS classes */
-  className?: string;
+  feeKind: TransactionFeeKind;
+  receive: string;
+  /** Receive figure is an estimate, not a promised payout. */
+  estimated: boolean;
+  note?: string;
 }
 
-/**
- * Transaction Summary Card
- *
- * Display a breakdown of the transaction
- * - Transfer amount
- * - Network fee
- * - Net amount to receive (highlighted)
- *
- * @example
- * ```tsx
- * <TransactionSummaryCard amount="0.00064965" fee={100} netReceive={0.00064865} unit="BTC" />
- * ```
- */
-export function TransactionSummaryCard({amount, fee, feeKind = "viaVerifier", netReceive, unit, netReceiveUnit, showConversion, conversionRate, className} : TransactionSummaryCardProps) {
-  const receiveUnit = netReceiveUnit || unit;
-  const feeDescription = feeKind === "networkGas" ? "Estimated gas fee for the network transaction" : "Required for processing on the Via Verifier Network";
-  
-  // Calculate conversion rate if not provided but conversion should be shown
-  const calculatedRate = useMemo(() => {
-    if (conversionRate) return conversionRate;
-    if (showConversion) {
-      try {
-        const fromAmount = parseFloat(amount);
-        const toAmount = parseFloat(netReceive);
-        if (fromAmount > 0 && toAmount > 0) {
-          return (toAmount / fromAmount).toFixed(6);
-        }
-      } catch (error) {
-        console.error("Error calculating conversion rate:", error);
-      }
-    }
-    return null;
-  }, [amount, netReceive, conversionRate, showConversion]);
+const FEE_DESCRIPTION: Record<TransactionFeeKind, string> = {
+  networkGas: "Estimated gas fee for the network transaction",
+  viaVerifier: "Required for processing on the Via Verifier Network",
+};
 
+function Row({ label, detail, value, strong }: { label: string; detail: string; value: string; strong?: boolean }) {
+  return (
+    <div className={cn("px-5 py-4 flex items-center justify-between gap-4", strong && "bg-green-50")}>
+      <div>
+        <div className={cn("text-sm", strong ? "font-semibold text-green-900" : "font-medium text-slate-900")}>{label}</div>
+        <div className={cn("text-xs mt-0.5", strong ? "text-green-700" : "text-slate-500")}>{detail}</div>
+      </div>
+      <div className={cn("tabular-nums text-right", strong ? "text-lg font-bold text-green-900" : "text-base font-semibold text-slate-900")}>{value}</div>
+    </div>
+  );
+}
+
+/** Transfer amount, fee and what arrives. */
+export function TransactionSummaryCard({ summary, className }: { summary: TransferSummary; className?: string }) {
   return (
     <div className={cn("border border-slate-200 rounded-md", className)}>
-      {/*Header*/}
       <div className="border-b border-slate-200 bg-slate-50 px-5 py-3">
-        <h3 className="text-sm font-semibold text-slate-900">
-          Transaction Summary
-        </h3>
+        <h3 className="text-sm font-semibold text-slate-900">Transaction Summary</h3>
       </div>
-
-      {/*Rows*/}
       <div className="divide-y divide-slate-200">
-        {/*Transfer Amount*/}
-        <div className="px-5 py-4 flex items-center justify-between">
-          <div>
-            <div className="text-sm font-medium text-slate-900">
-              Transfer Amount
-            </div>
-            <div className="text-xs text-slate-500 mt-0.5">
-              Total amount being transferred
-            </div>
-          </div>
-          <div className="text-base font-semibold text-slate-900 tabular-nums">
-            {amount} {unit}
-          </div>
-        </div>
-
-        {/*Network Fee*/}
-        <div className="px-5 py-4 flex items-center justify-between">
-          <div>
-            <div className="text-sm font-medium text-slate-900">
-              Network fee
-            </div>
-            <div className="text-xs text-slate-500 mt-0.5">{feeDescription}</div>
-          </div>
-          <div className="text-base font-semibold text-slate-900 tabular-nums">
-            {fee}
-          </div>
-        </div>
-
-        {/*You will receive*/}
-        <div className="px-5 py-4 flex items-center justify-between bg-green-50">
-          <div>
-            <div className="text-sm font-semibold text-green-900">
-              You Will Receive
-            </div>
-            <div className="text-xs text-green-700 mt-0.5">Amount credited to destination address</div>
-          </div>
-          <div className="text-lg font-bold text-green-900 tabular-nums">{netReceive} {receiveUnit}</div>
-        </div>
-
-        {/* Conversion Calculation */}
-        {showConversion && calculatedRate && (
-          <div className="px-5 py-3 bg-blue-50 border-t border-blue-200">
-            <div className="text-xs text-muted-foreground mb-1.5 font-medium">Conversion Calculation:</div>
-            <div className="flex items-center gap-1.5 text-sm text-slate-700">
-              <span className="font-semibold">{amount} {unit}</span>
-              <span>×</span>
-              <span className="font-semibold">{calculatedRate}</span>
-              <span>=</span>
-              <span className="font-bold text-blue-700">{netReceive} {receiveUnit}</span>
-            </div>
-          </div>
-        )}
+        <Row label="Transfer Amount" detail="Total amount being transferred" value={summary.amount} />
+        <Row label="Network fee" detail={FEE_DESCRIPTION[summary.feeKind]} value={summary.fee} />
+        <Row label={summary.estimated ? "Estimated to receive" : "You Will Receive"} detail="Amount credited to destination address" value={summary.receive} strong />
+        {summary.note && <p className="px-5 py-3 text-xs text-slate-600">{summary.note}</p>}
       </div>
     </div>
   );

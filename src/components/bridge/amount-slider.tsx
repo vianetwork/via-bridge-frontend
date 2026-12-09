@@ -34,47 +34,6 @@ export function AmountSlider({ value, max, onChange, unit, decimals = 8, classNa
 
   return (
     <div className={cn("border border-slate-200 rounded-md bg-slate-50 p-5", className)}>
-      {/*Custom CSS for slider styling*/}
-      <style>{`
-        :root {
-          --brand-green: #10b981;
-        }
-        input[type="range"].amount-slider {
-          -webkit-appearance: none;
-          appearance: none;
-          height: 6px;
-          border-radius: 999px;
-          outline: none;
-          background: transparent;
-        }
-        input[type="range"].amount-slider::-webkit-slider-thumb {
-          -webkit-appearance: none;
-          width: 20px;
-          height: 20px;
-          background: white;
-          border: 3px solid var(--brand-green);
-          border-radius: 50%;
-          cursor: grab;
-          box-shadow: 0 2px 8px rgba(0,0,0,0.12);
-        }
-        input[type="range"].amount-slider::-webkit-slider-thumb:hover {
-          transform: scale(1.08);
-        }
-        input[type="range"].amount-slider::-webkit-slider-thumb:active {
-          cursor: grabbing;
-          transform: scale(1.02);
-        }
-        input[type="range"].amount-slider::-moz-range-thumb {
-          width: 20px;
-          height: 20px;
-          background: white;
-          border: 3px solid var(--brand-green);
-          border-radius: 50%;
-          cursor: grab;
-          box-shadow: 0 2px 8px rgba(0,0,0,0.12);
-        }
-      `}</style>
-
       <div className="space-y-4">
         {/*Header: percentage and amount */}
         <div className="flex items-center justify-between text-sm">
@@ -86,7 +45,7 @@ export function AmountSlider({ value, max, onChange, unit, decimals = 8, classNa
       {/*Slider track with markers*/}
       <div className="relative py-3">
         {/*Tick marks*/}
-        <div className="absolute left-2.5 right-2.5 top-1 flex-justify-between">{[0, 25, 50, 75, 100].map((tick) => (
+        <div className="absolute left-2.5 right-2.5 top-1 flex justify-between">{[0, 25, 50, 75, 100].map((tick) => (
           <div key={tick} className="w-px h-2 bg-slate-300"/>
         ))}
         </div>
@@ -97,7 +56,7 @@ export function AmountSlider({ value, max, onChange, unit, decimals = 8, classNa
             {/*Background track*/}
             <div className="absolute left-0 right-0 h-1.5 rounded-full bg-slate-200">
               {/*Filled Track - width: calc((100% - 20px) * percentage) - Subtracts thumb width (20px) from total width*/}
-              <div className="absolute left-0 h-1.5 rounded-full pointer-events-none" style={{width: `calc((100% - 20px) * ${percentage / 100})`, backgroundColor: "var(--brand-green)",}}/>
+              <div className="absolute left-0 h-1.5 rounded-full pointer-events-none bg-emerald-500" style={{ width: `calc((100% - 20px) * ${percentage / 100})` }}/>
 
               {/*Range input*/}
               <input type="range" min="0" max={max} step={Math.pow(10, -decimals)} value={value} onChange={(e) => onChange(parseFloat(e.target.value))} className="amount-slider absolute inset-0 w-full" style={{ margin: 0 }}/>

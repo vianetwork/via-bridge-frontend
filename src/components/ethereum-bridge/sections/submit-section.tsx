@@ -2,25 +2,23 @@
 
 import AddressFieldWithWallet from "@/components/address-field-with-wallet";
 import type { BridgeMode } from "@/components/bridge/bridge-mode-tabs";
+import { BridgeSubmitButton } from "@/components/bridge/bridge-submit-button";
 
 interface SubmitSectionProps {
   mode: BridgeMode;
   manualRecipient: string | null;
   onManualRecipientChange: (value: string | null) => void;
-  expectedReceive?: string | null;
   canSubmit: boolean;
   isSubmitting: boolean;
   validationMessage: string;
   error: string | null;
   /** Link shown with error when transfer was sent but its outcome is unknown. */
   errorExplorerUrl?: string;
-  onSubmit: () => void;
 }
 
-/** Recipient field and submit button of USDC Deposit or Withdrawal. */
-export function SubmitSection({ mode, manualRecipient, onManualRecipientChange, expectedReceive, canSubmit, isSubmitting, validationMessage, error, errorExplorerUrl, onSubmit }: SubmitSectionProps) {
+/** Recipient field and submit button of USDC Deposit or Withdrawal. Button submits enclosing form. */
+export function SubmitSection({ mode, manualRecipient, onManualRecipientChange, canSubmit, isSubmitting, validationMessage, error, errorExplorerUrl }: SubmitSectionProps) {
   const isDeposit = mode === "deposit";
-  const action = isDeposit ? "Deposit" : "Withdraw";
   return (
     <div className="space-y-4">
       <AddressFieldWithWallet
@@ -30,15 +28,7 @@ export function SubmitSection({ mode, manualRecipient, onManualRecipientChange, 
         manual={manualRecipient}
         onManualChange={onManualRecipientChange}
       />
-      {expectedReceive && <div className="text-sm text-muted-foreground">Expected to receive: {expectedReceive}</div>}
-      <button
-        type="button"
-        onClick={onSubmit}
-        disabled={!canSubmit}
-        className={`w-full py-4 rounded-md font-semibold text-base transition-colors ${canSubmit ? "bg-blue-600 hover:bg-blue-700 text-white" : "bg-slate-300 text-slate-500 cursor-not-allowed"}`}
-      >
-        {isSubmitting ? "Processing..." : validationMessage || action}
-      </button>
+      <BridgeSubmitButton mode={mode} canSubmit={canSubmit} isSubmitting={isSubmitting} validationMessage={validationMessage} />
       {error && (
         <p role="alert" className="text-sm text-red-600">
           {error}
