@@ -60,6 +60,10 @@ interface Submitted {
 
 const btc = (sats: bigint) => formatUnits(sats, L1_BTC_DECIMALS);
 
+/** Explorer page of transaction sent from route's source network, or "" when that network has none. */
+const sourceExplorerUrl = (route: BridgeRoute, hash: string) =>
+  route.fromNetwork.type === "bitcoin" ? getTransactionExplorerUrl(hash, BRIDGE_CONFIG.defaultNetwork) : (getEvmTxExplorerUrl(route.fromNetwork, hash) ?? "");
+
 export function BridgeForm({ initialMode = "deposit", className }: BridgeFormProps) {
   const [mode, setMode] = useState<BridgeMode>(initialMode);
   const [draft, setDraft] = useState("");
@@ -91,8 +95,7 @@ export function BridgeForm({ initialMode = "deposit", className }: BridgeFormPro
 
   const transfer = useTransfer(async ({ route, draft, sats, recipient, bitcoinAccount, evmWallet }: Submitted, { signal, report }) => {
     const deposit = route.direction === "deposit";
-    const explorerUrlOf = (hash: string) =>
-      deposit ? getTransactionExplorerUrl(hash, BRIDGE_CONFIG.defaultNetwork) : (getEvmTxExplorerUrl(route.fromNetwork, hash) ?? "");
+    const explorerUrlOf = (hash: string) => sourceExplorerUrl(route, hash);
     const rows = {
       add: (hash: string) =>
         addLocalTransaction({
@@ -167,9 +170,11 @@ export function BridgeForm({ initialMode = "deposit", className }: BridgeFormPro
 
   const shown = transfer.submitted;
   const netReceive = (amount: bigint, quote: number | undefined) => (quote === undefined ? "—" : btc(amount > BigInt(quote) ? amount - BigInt(quote) : 0n));
-  // Bitcoin id is known before broadcast: when its outcome is not, explorer link is only way to look.
+  // Transfer with unknown outcome links to its transaction: Bitcoin id exists before broadcast.
   const cause = transfer.error instanceof TransferUnconfirmedError ? transfer.error.cause : transfer.error;
   const unknownOutcome = cause instanceof BroadcastOutcomeUnknownError ? cause : null;
+  const sentHash = transfer.error instanceof TransferUnconfirmedError ? transfer.error.txHash : unknownOutcome?.txId;
+  const sentLink = sentHash && transfer.submitted ? sourceExplorerUrl(transfer.submitted.route, sentHash) : "";
   const hasBalance = balance.sats !== undefined && balance.sats > 0n;
 
   return (
@@ -210,10 +215,10 @@ export function BridgeForm({ initialMode = "deposit", className }: BridgeFormPro
             {transfer.errorMessage && (
               <div role="alert" className="mb-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                 {transfer.errorMessage}
-                {unknownOutcome && (
+                {sentLink && (
                   <>
                     {" "}
-                    <a href={getTransactionExplorerUrl(unknownOutcome.txId, BRIDGE_CONFIG.defaultNetwork)} target="_blank" rel="noopener noreferrer" className="underline">
+                    <a href={sentLink} target="_blank" rel="noopener noreferrer" className="underline">
                       Open the transaction in the explorer
                     </a>
                   </>

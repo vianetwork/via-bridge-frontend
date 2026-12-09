@@ -49,6 +49,16 @@ describe("trackSentTransfer", () => {
     expect(listed).toEqual(["0xsent"]);
   });
 
+  it("says the outcome is unknown, not cancelled, when an abort arrives after the hash is known", async () => {
+    const { listed, rows } = history();
+    const error = await trackSentTransfer(rows, async (onSent) => {
+      onSent("0xsent");
+      throw new DOMException("The operation was aborted.", "AbortError");
+    }).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(TransferUnconfirmedError);
+    expect(listed).toEqual(["0xsent"]);
+  });
+
   it("lists nothing when the transfer failed before anything was sent", async () => {
     const { listed, rows } = history();
     await expect(trackSentTransfer(rows, async () => Promise.reject(new Error("rejected in simulation")))).rejects.toThrow("rejected in simulation");

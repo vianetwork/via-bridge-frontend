@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { UserRejectedRequestError } from "viem";
+import { TransferUnconfirmedError } from "@/services/bridge/sent-transfer";
 import { useTransfer, type TransferRun } from "./use-transfer";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -52,6 +53,8 @@ function controlled() {
     finish: (hash: string) => settled(() => finish(hash)),
     fail: (error: unknown) => settled(() => fail(error)),
     report: (step: Parameters<TransferRun["report"]>[0]) => settled(() => current.report(step)),
+    /** Reports step without waiting for render, as wallet prompt does. */
+    reportNow: (step: Parameters<TransferRun["report"]>[0]) => current.report(step),
   };
 }
 
@@ -73,6 +76,18 @@ describe("useTransfer", () => {
     await shows(() => expect(transfer.canCancel).toBe(false));
     await flow.finish("0xhash");
     await shows(() => expect([transfer.isPending, transfer.result]).toEqual([false, "0xhash"]));
+  });
+
+  it("ignores Cancel pressed in the same turn the wallet is prompted, and shows the sent transfer", async () => {
+    const flow = controlled();
+    await mount(flow.run);
+    await submit("1");
+    await settled(() => {
+      flow.reportNow("SigningTransfer");
+      transfer.cancel();
+    });
+    await flow.fail(new TransferUnconfirmedError("0xhash", new Error("receipt timed out")));
+    await shows(() => expect(transfer.error).toBeInstanceOf(TransferUnconfirmedError));
   });
 
   it("starts one transfer when submit is pressed twice in a row", async () => {

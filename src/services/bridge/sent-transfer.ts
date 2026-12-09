@@ -1,5 +1,3 @@
-import { isCancelled } from "@/utils/errors";
-
 /** Transfer is known not to have happened: refused by network, reverted, or cancelled or replaced in wallet. */
 export class TransferFailedError extends Error {
   constructor(message: string) {
@@ -37,7 +35,8 @@ export async function trackSentTransfer<Result extends { txHash: string }>(
     record(result.txHash);
     return result;
   } catch (error) {
-    if (!sent || isCancelled(error)) throw error;
+    // Once hash is known, outcome is never Cancel: transaction may land whatever stopped wait.
+    if (!sent) throw error;
     if (error instanceof TransferFailedError) {
       rows.remove(sent);
       throw error;
