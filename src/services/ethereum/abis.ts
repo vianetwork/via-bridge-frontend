@@ -1,11 +1,5 @@
 import { parseAbi } from "viem";
 
-export const ERC20_ABI = parseAbi([
-  "function balanceOf(address account) view returns (uint256)",
-  "function allowance(address owner, address spender) view returns (uint256)",
-  "function approve(address spender, uint256 amount) returns (bool)",
-]);
-
 // Fragments match calls and logs of deployed vault proxies. No compiler artifact is published for them.
 export const VAULT_ABI = parseAbi([
   "function depositWithBridge(uint256 amount, address recipient)",

@@ -4,12 +4,13 @@ import { useMemo, useState } from "react";
 import { formatUnits } from "ethers";
 import { useConfig, useConnection } from "wagmi";
 import { useSwitchNetwork } from "@/hooks/use-switch-network";
-import ApprovalModal from "@/components/approval-modal";
+import ApprovalModal, { type TransferReview } from "@/components/approval-modal";
+import type { TransferSummary } from "@/components/bridge/transaction-summary-card";
 import { useRecipientWallet } from "@/components/address-field-with-wallet";
 import { useConnectDialog } from "@/components/wallets/connect-dialog";
 import { useBtcBalance } from "@/hooks/use-btc-balance";
 import { useBitcoinWallet } from "@/hooks/use-bitcoin-wallet";
-import { useFeeEstimate } from "@/hooks/use-fee-estimate";
+import { useFeeEstimate, type FeeQuote } from "@/hooks/use-fee-estimate";
 import { useTransfer } from "@/hooks/use-transfer";
 import { cn } from "@/lib/utils";
 import { ViaTestnet } from "@/lib/wagmi/chains";
@@ -23,6 +24,7 @@ import { GetCurrentRoute } from "@/services/bridge/routes";
 import type { BridgeRoute } from "@/services/bridge/types";
 import { TransferUnconfirmedError, trackSentTransfer } from "@/services/bridge/sent-transfer";
 import { executeViaWithdrawal } from "@/services/bridge/withdraw";
+import { currentFee } from "@/services/api";
 import { BRIDGE_CONFIG } from "@/services/config";
 import { FEE_RESERVE_SATS, L1_BTC_DECIMALS, MIN_DEPOSIT_SATS, MIN_WITHDRAW_SATS } from "@/services/constants";
 import { savedRowsOf } from "@/store/transaction-store";
@@ -53,12 +55,28 @@ interface Submitted {
   draft: string;
   sats: bigint;
   recipient: string;
-  fee: number | undefined;
+  /** Fee person reviewed. Send stops when fee read at send time differs. */
+  fee: bigint;
+  review: TransferReview;
   bitcoinAccount: BitcoinAccount | null;
   evmWallet: ReviewedWallet | undefined;
 }
 
 const btc = (sats: bigint) => formatUnits(sats, L1_BTC_DECIMALS);
+
+function feeText(fee: FeeQuote): string {
+  if (fee.status === "ready") return `${fee.sats.toLocaleString()} sats`;
+  if (fee.status !== "error") return "—";
+  return fee.stale === undefined ? "Could not read the fee" : `${fee.stale.toLocaleString()} sats (stale)`;
+}
+
+const summaryOf = (draft: string, unit: string, sats: bigint | undefined, fee: FeeQuote): TransferSummary => ({
+  amount: `${draft || "0"} ${unit}`,
+  fee: feeText(fee),
+  feeKind: "viaVerifier",
+  receive: sats !== undefined && fee.status === "ready" ? `${btc(sats > fee.sats ? sats - fee.sats : 0n)} ${unit}` : "—",
+  estimated: false,
+});
 
 /** Explorer page of transaction sent from route's source network, or "" when that network has none. */
 const sourceExplorerUrl = (route: BridgeRoute, hash: string) =>
@@ -91,8 +109,13 @@ export function BridgeForm({ initialMode = "deposit", className }: BridgeFormPro
     ? { walletType: "bitcoin" as const, isConnected: bitcoin.account !== null, isCorrectNetwork: bitcoin.isCorrectNetwork }
     : { walletType: "evm" as const, isConnected: evm.address !== undefined, isCorrectNetwork: evm.chainId === ViaTestnet.id };
 
-  const transfer = useTransfer(async ({ route, draft, sats, recipient, bitcoinAccount, evmWallet }: Submitted, { signal, report }) => {
+  const transfer = useTransfer(async ({ route, draft, sats, recipient, fee: reviewed, bitcoinAccount, evmWallet }: Submitted, { signal, report }) => {
     const deposit = route.direction === "deposit";
+    const now = await currentFee(config, deposit, sats, signal);
+    if (now !== reviewed) {
+      fee.retry();
+      throw new Error(`The fee is now ${now.toLocaleString()} sats. Review and submit again.`);
+    }
     const explorerUrlOf = (hash: string) => sourceExplorerUrl(route, hash);
     const common = { amount: btc(sats), symbol: route.token.symbol };
     const sendDeposit = (account: BitcoinAccount) =>
@@ -134,11 +157,16 @@ export function BridgeForm({ initialMode = "deposit", className }: BridgeFormPro
     if (parsed.units < minSats) return `Minimum amount is ${btc(minSats)} BTC (${minSats.toLocaleString()} sats)`;
     // Reserve only shapes Max: typed amount may use it, and deposit is refused later when fee does not fit.
     if (parsed.units > (balance.sats ?? 0n)) return "Amount is more than the available balance";
+    if (fee.status === "error") return "Could not read the fee";
+    if (fee.status !== "ready") return "Reading the fee…";
+    if (parsed.units <= fee.sats) return "Amount does not cover the fee";
     return "";
   })();
-  const canSubmit = validationMessage === "" && sats !== undefined && !transfer.isPending;
+  const canSubmit = validationMessage === "" && sats !== undefined && fee.status === "ready" && !transfer.isPending;
+  const summary = summaryOf(draft, unit, sats, fee);
 
   const changeMode = (next: BridgeMode) => {
+    if (transfer.isPending) return;
     setMode(next);
     setDraft("");
     setManualRecipient(null);
@@ -147,19 +175,20 @@ export function BridgeForm({ initialMode = "deposit", className }: BridgeFormPro
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
-    if (!canSubmit) return;
+    if (!canSubmit || fee.status !== "ready") return;
     const evmWallet = evm.address && evm.connector ? { address: evm.address, connectorUid: evm.connector.uid } : undefined;
-    transfer.submit({ route, draft, sats, recipient, fee, bitcoinAccount: bitcoin.account, evmWallet });
+    const review = { ...summary, fromNetwork: route.fromNetwork, toNetwork: route.toNetwork, fromToken: route.token, toToken: route.token, recipient };
+    transfer.submit({ route, draft, sats, recipient, fee: fee.sats, review, bitcoinAccount: bitcoin.account, evmWallet });
   };
 
   const handleReset = () => {
+    if (transfer.isPending) return;
     transfer.reset();
     setDraft("");
     setManualRecipient(null);
   };
 
   const shown = transfer.submitted;
-  const netReceive = (amount: bigint, quote: number | undefined) => (quote === undefined ? "—" : btc(amount > BigInt(quote) ? amount - BigInt(quote) : 0n));
   // Transfer with unknown outcome links to its transaction: Bitcoin id exists before broadcast.
   const cause = transfer.error instanceof TransferUnconfirmedError ? transfer.error.cause : transfer.error;
   const unknownOutcome = cause instanceof BroadcastOutcomeUnknownError ? cause : null;
@@ -199,7 +228,12 @@ export function BridgeForm({ initialMode = "deposit", className }: BridgeFormPro
               </div>
             )}
             <div className="mb-8">
-              <TransactionSummaryCard amount={draft} fee={fee === undefined ? "—" : `${fee} sats`} feeKind="viaVerifier" netReceive={sats === undefined ? "—" : netReceive(sats, fee)} unit={unit} />
+              <TransactionSummaryCard summary={summary} />
+              {fee.status === "error" && (
+                <button type="button" onClick={fee.retry} className="mt-2 text-sm font-medium text-blue-700 underline">
+                  Retry reading the fee
+                </button>
+              )}
             </div>
             <RecipientAddressSection route={route} manual={manualRecipient} onManualChange={setManualRecipient} />
             {transfer.errorMessage && (
@@ -219,22 +253,7 @@ export function BridgeForm({ initialMode = "deposit", className }: BridgeFormPro
           </form>
 
           {shown && (
-            <ApprovalModal
-              open={transfer.isPending}
-              step={transfer.step}
-              onCancel={transfer.canCancel ? transfer.cancel : undefined}
-              transactionData={{
-                fromAmount: shown.draft,
-                toAmount: netReceive(shown.sats, shown.fee),
-                fromToken: shown.route.token,
-                toToken: shown.route.token,
-                fromNetwork: shown.route.fromNetwork,
-                toNetwork: shown.route.toNetwork,
-                recipientAddress: shown.recipient,
-                networkFee: shown.fee === undefined ? undefined : `${shown.fee.toLocaleString()} sats`,
-                networkFeeKind: "viaVerifier",
-              }}
-            />
+            <ApprovalModal open={transfer.isPending} step={transfer.step} onCancel={transfer.canCancel ? transfer.cancel : undefined} review={shown.review} />
           )}
           <TransactionSuccessDialog open={transfer.result !== undefined} onOpenChange={(open) => !open && handleReset()} result={transfer.result ?? null} onReset={handleReset} />
         </div>

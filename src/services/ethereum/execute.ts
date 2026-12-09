@@ -3,6 +3,7 @@ import { getBytecode, getPublicClient, readContract, simulateContract } from "wa
 import {
   createWalletClient,
   custom,
+  erc20Abi,
   TransactionReceiptNotFoundError,
   type Address,
   type ContractFunctionArgs,
@@ -14,7 +15,7 @@ import { estimateContractGas, getTransaction, getTransactionCount, getTransactio
 import type { SendAttempt } from "@/lib/wallet/send-attempt";
 import { TransferFailedError } from "@/services/bridge/sent-transfer";
 import type { TransferStep } from "@/services/bridge/types";
-import { ERC20_ABI, VAULT_ABI } from "./abis";
+import { VAULT_ABI } from "./abis";
 import { hasClaimEvent, type WithdrawalKey } from "./claim-status";
 
 const TRANSFER = { signing: "SigningTransfer", confirming: "ConfirmingOrigin" } as const;
@@ -31,7 +32,7 @@ export interface SendContext {
   onNonce?: (hash: `0x${string}`, nonce: number) => void;
 }
 
-type Abi = typeof ERC20_ABI | typeof VAULT_ABI;
+type Abi = typeof erc20Abi | typeof VAULT_ABI;
 type Write<abi extends Abi> = ContractFunctionName<abi, "nonpayable" | "payable">;
 
 function publicClient(config: Config, chainId: number) {
@@ -127,9 +128,9 @@ export async function executeEthereumDeposit(context: SendContext, { token, vaul
 }): Promise<TransactionReceipt> {
   const { config, attempt, chainId } = context;
   await assertContracts(context, [token, vault]);
-  const allowance = await readContract(config, { chainId, abi: ERC20_ABI, address: token, functionName: "allowance", args: [attempt.address, vault] });
+  const allowance = await readContract(config, { chainId, abi: erc20Abi, address: token, functionName: "allowance", args: [attempt.address, vault] });
   if (allowance < amount) {
-    await send(context, { abi: ERC20_ABI, address: token, functionName: "approve", args: [vault, amount] }, {
+    await send(context, { abi: erc20Abi, address: token, functionName: "approve", args: [vault, amount] }, {
       signing: "SigningApprove",
       confirming: "ConfirmingApprove",
     });

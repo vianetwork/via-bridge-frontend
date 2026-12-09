@@ -1,7 +1,7 @@
 // src/components/ethereum-bridge/ethereum-bridge-form.tsx
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useConnection } from "wagmi";
 import { useConnectDialog } from "@/components/wallets/connect-dialog";
 import ApprovalModal from "@/components/approval-modal";
@@ -25,9 +25,6 @@ import { ClaimSection } from "@/components/ethereum-bridge/sections/claim-sectio
 import { useEthereumBridgeForm } from "@/hooks/use-ethereum-bridge-form";
 import { useClaimStatuses } from "@/hooks/use-claim";
 import { useTransactionHistory } from "@/hooks/use-transaction-history";
-import { TOKENS } from "@/services/bridge/tokens";
-import { calculateVaultConversion, formatVaultRate } from "@/utils/vault-conversion";
-import type { TokenInfo } from "@/services/bridge/types";
 
 export function EthereumBridgeForm() {
   const form = useEthereumBridgeForm();
@@ -41,108 +38,6 @@ export function EthereumBridgeForm() {
   const sourceReady = form.source.isConnected && form.source.isCorrectNetwork;
   const hasBalance = sourceReady && form.maxAmount > 0;
   const { transfer } = form;
-  const exchangeRateDisplay = useMemo(() => {
-    if (!form.isYieldEnabled || !form.vaultMetrics.exchangeRate) return null;
-    return formatVaultRate(form.vaultMetrics.exchangeRate, form.selectedAsset.symbol, form.selectedAsset.l2ValueSymbol || `v${form.selectedAsset.symbol}`, form.mode);
-  }, [form.isYieldEnabled, form.vaultMetrics.exchangeRate, form.selectedAsset, form.mode]);
-
-  // APY display: "0%" when yield disabled, "..." while loading, otherwise Aave APY.
-  // e.g. "4.52%" | "0%" | "..."
-  let apyDisplay = form.aaveApys[form.selectedAsset.symbol] || "...";
-  if (!form.isYieldEnabled) apyDisplay = "0%";
-  if (form.isYieldEnabled && (form.isLoadingApy || form.isLoadingVaultMetrics)) apyDisplay = "...";
-
-  // TVL display: prefer live vault metrics over static token config, placeholder while loading.
-  // e.g. "$1.25M" | "$500.00K" | "..."
-  let tvlDisplay = form.vaultMetrics.tvl || form.selectedAsset.tvl;
-  if (form.isLoadingVaultMetrics) tvlDisplay = "...";
-
-  // Withdraw + yield: estimated receive amount by converting vault shares back to underlying.
-  // e.g. "950.1234 USDC" | null
-  const expectedReceiveDisplay = useMemo(() => {
-    const isWithdraw = form.mode === "withdraw";
-    const exchangeRate = form.vaultMetrics.exchangeRate;
-    const inputAmount = form.inputAmount;
-    if (!isWithdraw || !form.isYieldEnabled || !inputAmount || !exchangeRate) return null;
-
-    // Conversion can fail if inputs are invalid (empty/NaN) - treat as "no estimate" rather than throwing.
-    const expected = calculateVaultConversion(inputAmount, exchangeRate, "withdraw", form.selectedAsset.decimals);
-
-    if (!expected) return null;
-
-    return `${expected.outputAmount} ${form.selectedAsset.symbol}`;
-  }, [form.mode, form.isYieldEnabled, form.inputAmount, form.vaultMetrics.exchangeRate, form.selectedAsset]);
-
-  // Transaction summary: always returns an object so the card renders unconditionally.
-  const summaryState = useMemo(() => {
-    const decimals = form.selectedAsset.decimals;
-    const underlyingSymbol = form.selectedAsset.symbol;
-    const vaultSymbol = form.selectedAsset.l2ValueSymbol || `v${underlyingSymbol}`;
-    const input = form.inputAmount;
-    const hasAmount = input > 0;
-    const emptyAmountDisplay = (0).toFixed(decimals);
-    const amountDisplay = hasAmount ? input.toFixed(decimals) : emptyAmountDisplay;
-
-    // Standard (no yield): send and receive are the same token and amount.
-    if (!form.isYieldEnabled) {
-      return { amountDisplay, receiveAmount: amountDisplay, receiveUnit: underlyingSymbol, showConversion: false };
-    }
-
-    const receiveUnit = form.mode === "deposit" ? vaultSymbol : underlyingSymbol;
-
-    // No amount entered yet - show zeroes.
-    if (!hasAmount) {
-      return { amountDisplay, receiveAmount: emptyAmountDisplay, receiveUnit, showConversion: false };
-    }
-
-    // Yield enabled but exchange rate not loaded yet.
-    const exchangeRate = form.vaultMetrics.exchangeRate;
-    if (!exchangeRate) {
-      return { amountDisplay, receiveAmount: "...", receiveUnit, showConversion: false };
-    }
-
-    const conversion = calculateVaultConversion(input, exchangeRate, form.mode, decimals);
-    if (!conversion) {
-      return { amountDisplay, receiveAmount: "...", receiveUnit, showConversion: false };
-    }
-
-    return { amountDisplay, receiveAmount: conversion.outputAmount, receiveUnit, showConversion: true };
-  }, [form.inputAmount, form.isYieldEnabled, form.vaultMetrics.exchangeRate, form.selectedAsset, form.mode]);
-
-  const approvalTransactionData = useMemo(() => {
-    const fallbackUnderlyingToken: TokenInfo = {
-      symbol: form.selectedAsset.symbol,
-      name: form.selectedAsset.symbol,
-      decimals: form.selectedAsset.decimals,
-      icon: form.selectedAsset.icon,
-    };
-
-    const underlyingToken = TOKENS[form.selectedAsset.symbol] ?? fallbackUnderlyingToken;
-    const vaultSymbol = form.selectedAsset.l2ValueSymbol || `v${form.selectedAsset.symbol}`;
-    const vaultToken: TokenInfo = {
-      symbol: vaultSymbol,
-      name: vaultSymbol,
-      decimals: form.selectedAsset.decimals,
-      icon: underlyingToken.icon,
-    };
-
-    const fromToken = form.isYieldEnabled && form.mode === "withdraw" ? vaultToken : underlyingToken;
-    const toToken = form.isYieldEnabled && form.mode === "deposit" ? vaultToken : underlyingToken;
-
-    return {
-      fromAmount: transfer.submitted?.draft ?? summaryState.amountDisplay,
-      toAmount: summaryState.receiveAmount,
-      fromToken,
-      toToken,
-      fromNetwork: form.route.fromNetwork,
-      toNetwork: form.route.toNetwork,
-      recipientAddress: transfer.submitted?.recipient,
-      networkFee: "Estimated in wallet",
-      networkFeeKind: "networkGas" as const,
-    };
-  }, [form.selectedAsset, form.isYieldEnabled, form.mode, form.route, transfer.submitted, summaryState]);
-
-
   return (
     <div className="w-full flex justify-center py-8 px-4">
       <div className="w-full max-w-4xl">
@@ -154,11 +49,17 @@ export function EthereumBridgeForm() {
             <p className="text-sm text-slate-600">Bridge assets securely</p>
           </div>
 
-          <AssetAndVaultSection selectedAssetSymbol={form.selectedAssetSymbol} onSelectAsset={form.setSelectedAssetSymbol} isYieldEnabled={form.isYieldEnabled} onToggleYield={form.setIsYieldEnabled} apy={apyDisplay} tvl={tvlDisplay} exchangeRateDisplay={exchangeRateDisplay} />
+          <AssetAndVaultSection selectedAssetSymbol={form.selectedAssetSymbol} onSelectAsset={form.setSelectedAssetSymbol} isYieldEnabled={form.isYieldEnabled} onToggleYield={form.setIsYieldEnabled} vault={form.vault} />
 
           <ClaimSection isOpen={form.isClaimModalOpen} onOpenChange={form.setClaimModalOpen} claims={claims} />
 
-          <form className="px-8 pb-8">
+          <form
+            className="px-8 pb-8"
+            onSubmit={(event) => {
+              event.preventDefault();
+              form.submit();
+            }}
+          >
             <NetworkLaneSelector route={form.route} onSwap={form.toggleMode} />
 
             <SourceWalletBanner walletType="evm" {...form.source} targetNetworkLabel={form.route.fromNetwork.displayName} onConnect={() => openConnect(true)} onSwitchNetwork={form.switchToSourceNetwork} />
@@ -172,30 +73,37 @@ export function EthereumBridgeForm() {
             )}
 
             <div className="mb-6">
-              <AvailableBalanceDisplay balance={form.balance} unit={form.amountUnit} isLoading={form.isLoadingBalance} />
+              {form.retryBalance ? (
+                <p role="alert" className="text-sm text-red-600">
+                  Could not read your balance.{" "}
+                  <button type="button" onClick={form.retryBalance} className="font-medium underline">
+                    Retry
+                  </button>
+                </p>
+              ) : (
+                <AvailableBalanceDisplay balance={form.balance} unit={form.amountUnit} isLoading={form.isLoadingBalance} />
+              )}
             </div>
 
             {hasBalance && (
               <div className="mb-6">
-                <AmountSlider value={form.inputAmount} max={form.maxAmount} onChange={form.handleSliderChange} unit={form.amountUnit} decimals={form.selectedAsset.decimals} />
+                <AmountSlider value={form.inputAmount} max={form.maxAmount} onChange={form.handleSliderChange} unit={form.amountUnit} decimals={form.decimals} />
               </div>
             )}
 
             <div className="mb-6">
-              <TransactionSummaryCard amount={summaryState.amountDisplay} fee="Estimated in wallet" feeKind="networkGas" netReceive={summaryState.receiveAmount} unit={form.amountUnit} netReceiveUnit={summaryState.receiveUnit} showConversion={summaryState.showConversion} />
+              <TransactionSummaryCard summary={form.summary} />
             </div>
 
             <SubmitSection
               mode={form.mode}
               manualRecipient={form.manualRecipient}
               onManualRecipientChange={form.setManualRecipient}
-              expectedReceive={expectedReceiveDisplay}
               canSubmit={form.canSubmit}
               isSubmitting={transfer.isPending}
               validationMessage={form.validationMessage}
               error={transfer.errorMessage}
               errorExplorerUrl={form.sentExplorerUrl}
-              onSubmit={form.submit}
             />
             <div className="mt-8">
               {/* Badge on Withdraw tab shows only while something is unclaimed: this entry stays for claimed rows. */}
@@ -225,7 +133,7 @@ export function EthereumBridgeForm() {
           </form>
 
           <TransactionSuccessDialog open={transfer.result !== undefined} onOpenChange={(open) => !open && form.resetForm()} result={transfer.result ?? null} onReset={form.resetForm} />
-          <ApprovalModal open={transfer.isPending} step={transfer.step} onCancel={transfer.canCancel ? transfer.cancel : undefined} transactionData={approvalTransactionData} />
+          {transfer.submitted && <ApprovalModal open={transfer.isPending} step={transfer.step} onCancel={transfer.canCancel ? transfer.cancel : undefined} review={transfer.submitted.review} />}
         </div>
       </div>
     </div>

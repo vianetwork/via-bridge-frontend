@@ -1,82 +1,35 @@
-import axios, {isAxiosError} from "axios";
-import {BRIDGE_CONFIG, FEE_ESTIMATION_URL, VIA_NETWORK_CONFIG} from "../config";
-import {Provider} from "via-ethers";
+import axios from "axios";
+import { z } from "zod";
+import type { Config } from "wagmi";
+import { getGasPrice } from "wagmi/actions";
+import { ViaTestnet } from "@/lib/wagmi/chains";
+import { FEE_ESTIMATION_URL } from "../config";
 
-type FeeEstimationResponse = {
-    success: boolean;
-    data: number;
-    message: string;
+// Gas a Deposit executes with on Via: via-core `core/lib/types/src/l1/via_l1.rs`.
+const DEPOSIT_GAS_LIMIT = 300_000n;
+// Via prices gas in 18-decimal units, Bitcoin counts 8.
+const WEI_PER_SAT = 10_000_000_000n;
+
+/** Bridge fee of a Deposit in sats, rounded up. Same for every amount, so it is read without one. */
+export function depositFee(gasPrice: bigint): bigint {
+  const sats = (DEPOSIT_GAS_LIMIT * gasPrice + WEI_PER_SAT - 1n) / WEI_PER_SAT;
+  // A fee past what a sat count holds is a misread gas price, never a quote.
+  if (sats > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("Could not read the fee");
+  return sats;
 }
 
-/**
- * Fetches a fee estimation based on the given amount.
- *
- * @param {number} amount - The amount for which the fee estimation is to be calculated. Must be a positive finite number.
- * @param {AbortSignal} [signal] - An optional AbortSignal to cancel the request if necessary.
- * @return {Promise<number>} A promise that resolves to the estimated fee as a number.
- * @throws {Error} Throws an error if the amount is invalid, the server response is unsuccessful, or the request fails.
- */
-export async function fetchFeeEstimation(amount: number, signal?: AbortSignal): Promise<number> {
-    if(!Number.isFinite(amount) || amount <= 0) throw new Error("Invalid amount");
-    let payload: FeeEstimationResponse;
-    try {
-        const { data } = await axios.get<FeeEstimationResponse>(FEE_ESTIMATION_URL, { params: { amount }, signal });
-        payload = data;
-    } catch (err) {
-        if (isAxiosError(err) && err.code === "ERR_CANCELED") throw err;
-        const msg = isAxiosError(err)
-            ? err.response?.data?.message ?? err.message
-            : (err as Error)?.message || "Failed to fetch fee estimation";
-        throw new Error(msg || "Failed to fetch fee estimation");
-    }
+const feeAnswer = z.object({ success: z.literal(true), data: z.int().nonnegative() });
 
-    const { success, data: fee, message } = payload;
-    if (!success) throw new Error(message || "Failed to fetch fee estimation");
-    if (!Number.isSafeInteger(fee) || fee < 0) throw new Error("Invalid fee estimation from server");
-    return fee;
- }
+/** Bridge fee of a Withdrawal of `sats`, from backend. Unreadable answer throws, never becomes a guess. */
+export async function fetchWithdrawalFee(sats: bigint, signal?: AbortSignal): Promise<bigint> {
+  if (sats <= 0n || sats > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("Invalid amount");
+  const { data } = await axios.get<unknown>(FEE_ESTIMATION_URL, { params: { amount: Number(sats) }, signal, timeout: 15_000 });
+  const parsed = feeAnswer.safeParse(data);
+  if (!parsed.success) throw new Error("Could not read the fee");
+  return BigInt(parsed.data.data);
+}
 
-/**
- * Fetches an estimation of the deposit fee for a given amount.
- *
- * Note: Deposit gas usage does not depend on the numeric amount.
- * The 'amount' parameter is validated for API consistency but is not used in the fee calculation.
- * This estimates only the L2 execution cost (GAS_LIMIT * gasPrice) and then scales 18-decimal wei to an 8-decimal display unit.
- *
- * @param {number} amount - The deposit amount for which the fee estimation is needed. Must be a positive, finite number.
- * @param {AbortSignal} [_signal] - (Optional) AbortSignal to allow request cancellation.
- * @return {Promise<number>} A promise that resolves to the estimated deposit fee in 8-decimal units ("sats-like").
- * @throws {Error} Throws an error if the amount is invalid, fee calculation overflows, or if gas price retrieval fails.
- */
-export async function fetchDepositFeeEstimation(amount: number, _signal?: AbortSignal): Promise<number> {
-  if (!Number.isFinite(amount) || amount <= 0) throw new Error("invalid amount");
-  // Unused for now; reserved for future cancellation support
-  void _signal;
-
-  // https://github.com/vianetwork/via-core/blob/main/core/lib/types/src/l1/via_l1.rs#L14
-  const GAS_LIMIT = 300_000n; // Fixed gas limit to required to execute deposit
-  const MANTISSA = 10_000_000_000n;  // ETH 18 − BTC 8 = 10^10
-  const MAX_FEE_PER_GAS_FALLBACK = 120_000_000n; // Deposit default L2 gas price
-
-  const rpc = VIA_NETWORK_CONFIG[BRIDGE_CONFIG.defaultNetwork].rpcUrls[0];
-  const provider = new Provider(rpc);
-
-  try {
-    const gasPrice = await provider.getGasPrice();
-    const feeL2 = GAS_LIMIT * gasPrice; // wei
-    const feeSats = (feeL2 + MANTISSA - 1n) / MANTISSA;
-    const out = Number(feeSats);
-    if (!Number.isSafeInteger(out)) throw new Error("Deposit fee overflow");
-    return out;
-  } catch (err) {
-    // fallback to via-core default price if provider fails
-    console.error("Failed to fetch gas price from provider, using fallback fee:", err);
-    const feeL2 = GAS_LIMIT * MAX_FEE_PER_GAS_FALLBACK;
-    const feeSats = (feeL2 + MANTISSA - 1n) / MANTISSA;
-    const out = Number(feeSats);
-    if (!Number.isSafeInteger(out)) {
-      const msg = isAxiosError(err) ? (err.response?.data?.message ?? err.message) : (err as Error)?.message || "Failed to fetch fee estimation"; throw new Error(msg);
-    }
-    return out;
-  }
+/** Fee as it is now, read again at send time to compare with what was reviewed. */
+export async function currentFee(config: Config, deposit: boolean, sats: bigint, signal?: AbortSignal): Promise<bigint> {
+  return deposit ? depositFee(await getGasPrice(config, { chainId: ViaTestnet.id })) : fetchWithdrawalFee(sats, signal);
 }
