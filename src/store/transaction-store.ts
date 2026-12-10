@@ -93,12 +93,13 @@ interface TransactionState {
   /** Saved rows were read. Before that, absence of row proves nothing. */
   loaded: boolean;
   load: () => void;
-  add: (row: NewRow) => void;
+  /** Whether browser storage holds row afterwards. False: it lives in this page only. */
+  add: (row: NewRow) => boolean;
   /**
    * Adds what is learned to row, or moves it to hash it confirmed under: one write.
    * Builds on stored row, so what another tab saved before this read is kept.
    */
-  update: (chainId: number | undefined, hash: string, change: RowChange) => void;
+  update: (chainId: number | undefined, hash: string, change: RowChange) => boolean;
   /** Forgets row of transfer known to have failed. */
   remove: (chainId: number | undefined, hash: string) => void;
   /** Forgets rows backend now reports with status this build knows. */
@@ -133,18 +134,25 @@ export const useTransactionStore = create<TransactionState>((set, get) => {
     load: () => set({ saved: [...get().saved.filter((row) => pageOnly.has(row.id)), ...readAll().filter((row) => !pageOnly.has(row.id))], loaded: true }),
     add: (input) => {
       const hash = input.hash.toLowerCase();
-      if (get().saved.some(isRow(input.chainId, hash))) return;
+      const known = get().saved.find(isRow(input.chainId, hash));
+      if (known) return !pageOnly.has(known.id);
       const row = parse({ ...input, id: `${input.chainId ?? "bitcoin"}:${hash}`, timestamp: Date.now() });
-      if (!row) return console.error("Transfer was not saved: its row has an impossible shape");
-      if (!write(row)) pageOnly.add(row.id);
+      if (!row) {
+        console.error("Transfer was not saved: its row has an impossible shape");
+        return false;
+      }
+      const saved = write(row);
+      if (!saved) pageOnly.add(row.id);
       set({ saved: [row, ...get().saved] });
+      return saved;
     },
     update: (chainId, hash, change) => {
       const current = stillAt(chainId, hash);
       const row = current && parse({ ...current, ...change });
-      if (!row) return;
-      write(row);
+      if (!row) return false;
+      const saved = write(row);
       adopt(row);
+      return saved;
     },
     remove: (chainId, hash) => {
       const current = stillAt(chainId, hash);
@@ -169,7 +177,8 @@ export function savedRowsOf(chainId: number | undefined, rowAt: (hash: string) =
   const store = useTransactionStore.getState;
   return {
     add: (hash: string) => store().add(rowAt(hash)),
-    move: (from: string, to: string) => store().update(chainId, from, { hash: to }),
+    // History watcher may have moved row first: row storage holds at `to` counts, row only in memory does not.
+    move: (from: string, to: string) => store().update(chainId, from, { hash: to }) || readAll().some(isRow(chainId, to)),
     learn: (hash: string, transaction: Parameters<typeof sentOf>[0]) => store().update(chainId, hash, { sent: sentOf(transaction) }),
     remove: (hash: string) => store().remove(chainId, hash),
   };

@@ -14,15 +14,14 @@ import { useFeeEstimate, type FeeQuote } from "@/hooks/use-fee-estimate";
 import { useTransfer } from "@/hooks/use-transfer";
 import { abortable } from "@/lib/abortable";
 import { cn } from "@/lib/utils";
-import { transactionExplorerUrl, ViaTestnet } from "@/lib/networks";
+import { ViaTestnet } from "@/lib/networks";
 import { VIA_RPC_URL } from "@/lib/wagmi/config";
 import { createSendAttempt, type ReviewedWallet } from "@/lib/wallet/send-attempt";
-import { BroadcastOutcomeUnknownError } from "@/services/bitcoin/esplora";
 import type { BitcoinAccount } from "@/services/bitcoin/xverse";
 import { executeBitcoinDeposit } from "@/services/bridge/deposit";
 import { GetCurrentRoute } from "@/services/bridge/routes";
 import type { BridgeRoute } from "@/services/bridge/types";
-import { TransferUnconfirmedError, trackSentTransfer } from "@/services/bridge/sent-transfer";
+import { trackSentTransfer, unconfirmedLink } from "@/services/bridge/sent-transfer";
 import { currentFee } from "@/services/api/fee-estimation";
 import { BRIDGE_CONFIG } from "@/services/config";
 import { FEE_RESERVE_SATS, L1_BTC_DECIMALS, MAX_SATS, MIN_DEPOSIT_SATS, MIN_WITHDRAW_SATS } from "@/services/constants";
@@ -111,11 +110,11 @@ export function BridgeForm({ initialMode = "deposit", className }: BridgeFormPro
     }
     const common = { amount: btc(sats), symbol: route.token.symbol };
     const sendDeposit = (account: BitcoinAccount) =>
-      trackSentTransfer(savedRowsOf(undefined, (hash) => ({ ...common, type: "deposit", hash, from: account.address })), (onSent) =>
+      trackSentTransfer(route.fromNetwork, savedRowsOf(undefined, (hash) => ({ ...common, type: "deposit", hash, from: account.address })), (onSent) =>
         executeBitcoinDeposit({ account, recipient, sats, signal, report, onSent }),
       );
     const sendWithdrawal = (wallet: ReviewedWallet) =>
-      trackSentTransfer(savedRowsOf(ViaTestnet.id, (hash) => ({ ...common, type: "withdraw", chainId: ViaTestnet.id, hash, from: wallet.address })), async (onSent) => {
+      trackSentTransfer(route.fromNetwork, savedRowsOf(ViaTestnet.id, (hash) => ({ ...common, type: "withdraw", chainId: ViaTestnet.id, hash, from: wallet.address })), async (onSent) => {
         const attempt = await createSendAttempt({ config, chainId: ViaTestnet.id, signal, reviewed: wallet });
         try {
           // Loaded after attempt starts: its wallet watch covers download.
@@ -130,16 +129,8 @@ export function BridgeForm({ initialMode = "deposit", className }: BridgeFormPro
       });
     const sent = deposit ? bitcoinAccount && sendDeposit(bitcoinAccount) : evmWallet && sendWithdrawal(evmWallet);
     if (!sent) throw new Error(deposit ? "Connect Xverse first" : "Connect a wallet first");
-    const { txHash } = await sent;
-    return {
-      txHash,
-      explorerUrl: transactionExplorerUrl(route.fromNetwork, txHash),
-      type: route.direction,
-      amount: draft,
-      tokenSymbol: route.token.symbol,
-      sourceNetworkName: route.fromNetwork.displayName,
-      destinationNetworkName: route.toNetwork.displayName,
-    };
+    const { txHash, savedOnDevice } = await sent;
+    return { route, amount: draft, symbol: route.token.symbol, hash: txHash, savedOnDevice };
   });
 
   const validationMessage = (() => {
@@ -158,7 +149,7 @@ export function BridgeForm({ initialMode = "deposit", className }: BridgeFormPro
     if (parsed.units <= fee.sats) return "Amount does not cover the fee";
     return "";
   })();
-  const canSubmit = validationMessage === "" && sats !== undefined && fee.status === "ready" && !transfer.isPending;
+  const canSubmit = validationMessage === "" && sats !== undefined && fee.status === "ready" && !transfer.isPending && !transfer.blocked;
   const summary = summaryOf(draft, unit, sats, fee);
 
   const changeMode = (next: Direction) => {
@@ -185,11 +176,7 @@ export function BridgeForm({ initialMode = "deposit", className }: BridgeFormPro
   };
 
   const shown = transfer.submitted;
-  // Transfer with unknown outcome links to its transaction: Bitcoin id exists before broadcast.
-  const cause = transfer.error instanceof TransferUnconfirmedError ? transfer.error.cause : transfer.error;
-  const unknownOutcome = cause instanceof BroadcastOutcomeUnknownError ? cause : null;
-  const sentHash = transfer.error instanceof TransferUnconfirmedError ? transfer.error.txHash : unknownOutcome?.txId;
-  const sentLink = sentHash && transfer.submitted && transactionExplorerUrl(transfer.submitted.route.fromNetwork, sentHash);
+  const sentLink = unconfirmedLink(transfer.error, transfer.submitted?.route);
   const hasBalance = balance.sats !== undefined && balance.sats > 0n;
 
   return (

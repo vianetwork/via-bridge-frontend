@@ -1,10 +1,21 @@
-import { createConfig, http, type Config } from "wagmi";
+import { createConfig, fallback, http, type Config } from "wagmi";
 import { walletConnect } from "wagmi/connectors";
 import { NETWORK } from "@/services/config";
 import { env } from "@/lib/env";
 
 /** Via RPC of this build's network. Regtest shares chain id with testnet4 and must never reach public node. */
 export const VIA_RPC_URL = NETWORK.via.chain.rpcUrls.default.http[0];
+
+// Adapted from LI.FI widget: startup creates WalletConnect only in browser that used it: reconnect restores its session.
+// Differs: wagmi's default storage key named (config not built yet), no lazy option, blocked storage means never used:
+// https://github.com/lifinance/widget/blob/f4526cf386c3ea41d41c05eb8928de6c825d12c0/packages/widget-provider-ethereum/src/utils/createDefaultWagmiConfig.ts#L103-L113
+const usedWalletConnect = () => {
+  try {
+    return typeof window !== "undefined" && window.localStorage.getItem("wagmi.recentConnectorId")?.includes("walletConnect") === true;
+  } catch {
+    return false;
+  }
+};
 
 /**
  * Browser wallets are found by wagmi through EIP-6963.
@@ -16,17 +27,17 @@ export const wagmiConfig: Config = createConfig({
   ssr: true,
   transports: {
     [NETWORK.via.chain.id]: http(VIA_RPC_URL),
-    [NETWORK.ethereum.chain.id]: http(),
+    [NETWORK.ethereum.chain.id]: fallback(NETWORK.ethereum.chain.rpcUrls.default.http.map((url) => http(url))),
   },
-  connectors: [],
+  connectors: usedWalletConnect() ? [walletConnectConnector()] : [],
 });
 
 /**
- * WalletConnect, created when person picks it. Not restored after reload: person picks it again.
- * As configured connector it would open its relay connection on every page load, and during build.
+ * WalletConnect, created when person picks it, or at startup for browser that used it before.
+ * Created for everyone, it would load its modal and call WalletConnect hosts on every page load, and during build.
  */
-export const walletConnectConnector = () =>
-  walletConnect({
+export function walletConnectConnector() {
+  return walletConnect({
     projectId: env().NEXT_PUBLIC_WALLETCONNECT_ID,
     metadata: {
       name: "Via Bridge",
@@ -36,3 +47,4 @@ export const walletConnectConnector = () =>
     },
     customStoragePrefix: "via",
   });
+}

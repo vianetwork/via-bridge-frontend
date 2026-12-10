@@ -7,16 +7,20 @@ import { computeWithdrawalPayloadHash } from "@/utils/payload-hash";
 import { useTransactionStore, type SavedRow } from "@/store/transaction-store";
 import type { Transaction } from "@/services/api/transactions";
 import { useClaim, useClaimStatuses } from "./use-claim";
+// Receipt of Claim captured from deployed standard vault on Sepolia: Withdrawal 14 below.
+import claimStandard from "@/services/ethereum/fixtures/vault-receipts/claim-standard.json";
 
-const { post, vaultSays } = vi.hoisted(() => {
+const { post, vaultSays, searchEvents } = vi.hoisted(() => {
   // Services read build's settings when they load.
   Object.assign(process.env, {
     NEXT_PUBLIC_NETWORK: "testnet4",
     NEXT_PUBLIC_API_URL: "https://api.test.vianetwork.xyz",
     NEXT_PUBLIC_WALLETCONNECT_ID: "test",
   });
-  return { post: vi.fn(), vaultSays: { claimed: false } };
+  return { post: vi.fn(), vaultSays: { claimed: false, unreadable: false }, searchEvents: vi.fn() };
 });
+// Log search on Sepolia, as wagmi's action gives it.
+vi.mock("wagmi/actions", async (importOriginal) => ({ ...(await importOriginal<typeof import("wagmi/actions")>()), getContractEvents: searchEvents }));
 vi.mock("axios", async (importOriginal) => {
   const actual = await importOriginal<typeof import("axios")>();
   return { ...actual, default: { ...actual.default, post } };
@@ -24,10 +28,15 @@ vi.mock("axios", async (importOriginal) => {
 // Vault's record, as wagmi's read gives it.
 vi.mock("wagmi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("wagmi")>()),
-  useReadContracts: () => ({ data: [{ status: "success", result: [vaultSays.claimed] }], isError: false, isFetching: false }),
+  useReadContracts: () => (vaultSays.unreadable ? { data: undefined, isError: true, isFetching: false } : { data: [{ status: "success", result: [vaultSays.claimed] }], isError: false, isFetching: false }),
   useConfig: () => ({}),
   useConnection: () => ({ address: `0x${"99".repeat(20)}`, connector: { uid: "wallet" } }),
 }));
+// USDC closed to new transfers: known vaults keep its withdrawals listed and claimable.
+vi.mock("@/services/ethereum/config", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/services/ethereum/config")>();
+  return { ...actual, SUPPORTED_ASSETS: actual.SUPPORTED_ASSETS.map((asset) => ({ ...asset, active: false })) };
+});
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const VAULT = "0xdfa2de059b80dd48c6f51e1ee791241f144a7f54";
@@ -63,21 +72,28 @@ const claimRow = (change: object = {}) => ({
 
 let root: Root | undefined;
 let claims: ReturnType<typeof useClaimStatuses>;
+let listed = [withdrawal];
 function Probe({ onRender }: { onRender: (current: ReturnType<typeof useClaimStatuses>) => void }) {
-  onRender(useClaimStatuses([withdrawal]));
+  onRender(useClaimStatuses(listed));
   return null;
 }
 const status = () => claims.statusOf(claims.withdrawals[0]);
 const shows = (expectation: () => void) => act(async () => void (await vi.waitFor(expectation)));
 
+let client: QueryClient;
+const render = () => act(async () => root?.render(<QueryClientProvider client={client}><Probe onRender={(current) => (claims = current)} /></QueryClientProvider>));
 async function mount(store: Partial<ReturnType<typeof useTransactionStore.getState>>) {
   useTransactionStore.setState({ saved: [], loaded: true, ...store });
   root = createRoot(document.body.appendChild(document.createElement("div")));
-  await act(async () => root?.render(<QueryClientProvider client={new QueryClient()}><Probe onRender={(current) => (claims = current)} /></QueryClientProvider>));
+  client = new QueryClient();
+  await render();
 }
 
 beforeEach(() => {
+  listed = [withdrawal];
   vaultSays.claimed = false;
+  vaultSays.unreadable = false;
+  searchEvents.mockReset();
   post.mockResolvedValue({ data: { success: true, data: [{ payload_hash: PAYLOAD, is_ready: true }] } });
 });
 afterEach(() => {
@@ -86,9 +102,16 @@ afterEach(() => {
 });
 
 describe("Claim status of a ready withdrawal", () => {
-  it("offers Claim when no Claim is saved for it", async () => {
+  it("offers Claim when no Claim is saved for it, also when its asset is closed to new transfers", async () => {
     await mount({});
     await shows(() => expect(status()).toBe("claimable"));
+  });
+
+  it("leaves out a withdrawal to a vault this build does not know", async () => {
+    const vault = `0x${"ab".repeat(20)}`;
+    listed = [{ ...withdrawal, id: "x", withdrawalL1Vault: vault, withdrawalPayloadHash: computeWithdrawalPayloadHash("14", vault, RECEIVER, "10000000") }, withdrawal];
+    await mount({});
+    expect(claims.withdrawals.map(({ key }) => key.vault.toLowerCase())).toEqual([VAULT]);
   });
 
   it("offers nothing before saved Claims are read", async () => {
@@ -105,6 +128,37 @@ describe("Claim status of a ready withdrawal", () => {
   it("is claimed once the saved Claim's receipt held the vault's event, even while the vault's record still says unclaimed", async () => {
     await mount({ saved: [claimRow({ claimed: true })] });
     await shows(() => expect([status(), claims.isClaimProven(claims.withdrawals[0])]).toEqual(["claimed", true]));
+  });
+
+  it("is proven claimed after a reload once the vault's claim event is found on Sepolia", async () => {
+    vaultSays.claimed = true;
+    searchEvents.mockResolvedValue(claimStandard.logs);
+    await mount({});
+    await shows(() => expect([status(), claims.isClaimProven(claims.withdrawals[0])]).toEqual(["claimed", true]));
+  });
+
+  it("stays claimed by its found event when a later vault read fails", async () => {
+    vaultSays.claimed = true;
+    searchEvents.mockResolvedValue(claimStandard.logs);
+    await mount({});
+    await shows(() => expect(claims.isClaimProven(claims.withdrawals[0])).toBe(true));
+    vaultSays.unreadable = true;
+    await render();
+    await shows(() => expect(status()).toBe("claimed"));
+  });
+
+  it("stays claimed by the vault's word when the node refuses the log search", async () => {
+    vaultSays.claimed = true;
+    searchEvents.mockRejectedValue(new Error("eth_getLogs is limited to a 10,000 range"));
+    await mount({});
+    await shows(() => expect(searchEvents).toHaveBeenCalledTimes(1));
+    await shows(() => expect([status(), claims.isClaimProven(claims.withdrawals[0])]).toEqual(["claimed", false]));
+  });
+
+  it("does not search while the vault says unclaimed", async () => {
+    await mount({});
+    await shows(() => expect(status()).toBe("claimable"));
+    expect(searchEvents).not.toHaveBeenCalled();
   });
 });
 

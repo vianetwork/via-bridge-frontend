@@ -37,7 +37,7 @@ Everything runs in the browser. A server feature breaks the export: route handle
 - Response headers and the CSP come from `scripts/postbuild.mjs`, which writes `_headers` after each build. The policy lives in `scripts/csp.mjs`.
 - Chain RPC hosts, the regtest Via node included, are defined in `src/lib/networks.ts`, backend and Bitcoin API hosts in `src/services/endpoints.ts`. The CSP reads both files: change a URL there.
 - The WalletConnect origins are a list in `scripts/csp.mjs`. An origin from any other source needs an entry in that file.
-- After you change a URL, run `npm run check:hosts`. It fails when a host no longer resolves, and needs network access. It skips IP addresses and localhost names.
+- After you change a URL, run `npm run check:hosts`. It fails when a host no longer resolves or any of its addresses is private or link-local, and needs network access. On regtest it skips IP addresses and localhost names.
 - The CSP is Report-Only. After `npm run preview`, read the browser console for violations.
 
 ## Assets
@@ -63,7 +63,8 @@ A finding is a question for the user: fix the code, or change the rule.
 
 ## Skills
 
-`npm run skills` fetches the agent skills into `.agents/skills/` and `.claude/skills/`, both git-ignored: `modern-web-guidance`, `konsistent-config`, `konsistent-fix-violations`, `jscpd`, `dry-refactoring`.
+`npm run skills` restores the agent skills at the commits in `skills-lock.json` into `.agents/skills/` and `.claude/skills/`, both git-ignored: `modern-web-guidance`, `konsistent-config`, `konsistent-fix-violations`, `jscpd`, `dry-refactoring`.
+`npx skills add` and `npx skills update` change that lock file and run the pinned `skills` dev dependency.
 Load `modern-web-guidance` first for HTML, CSS and client-side JavaScript work.
 
 ## Manual checks
@@ -71,7 +72,7 @@ Load `modern-web-guidance` first for HTML, CSS and client-side JavaScript work.
 Tests mock the wallets. A person with real wallets checks these on a testnet preview:
 
 - browser-extension wallets
-- WalletConnect QR and reconnect
+- WalletConnect QR, its session restored after a reload, and a session ended on the phone shown as disconnected
 - the Via chain add and switch
 - an Xverse deposit
 - the faucet captcha, end to end

@@ -1,0 +1,40 @@
+{
+  "skills": {
+    "dry-refactoring": {
+      "commit": "45390947bd3c77ed2c0a9a5863852197505a6821",
+      "computedHash": "a1271fcaf6f275edf3b71f06371efe0ce346c44d1095114b311d66e6a9ed3d82",
+      "skillPath": "skills/dry-refactoring/SKILL.md",
+      "source": "kucherenko/jscpd",
+      "sourceType": "github"
+    },
+    "jscpd": {
+      "commit": "45390947bd3c77ed2c0a9a5863852197505a6821",
+      "computedHash": "46dbc92df0df5530300cc2cb0cfc17aa94aea4d1f1a287d1b4db43909817a913",
+      "skillPath": "skills/jscpd/SKILL.md",
+      "source": "kucherenko/jscpd",
+      "sourceType": "github"
+    },
+    "konsistent-config": {
+      "commit": "99cd35b4995763d44da34d8cd36ee17f81eba7f8",
+      "computedHash": "290f66c838e1abda1b2bd9f36e9601ac87cd86576081c2069282b7fb501ccbcd",
+      "skillPath": "skills/konsistent-config/SKILL.md",
+      "source": "vercel-labs/konsistent",
+      "sourceType": "github"
+    },
+    "konsistent-fix-violations": {
+      "commit": "99cd35b4995763d44da34d8cd36ee17f81eba7f8",
+      "computedHash": "a207ffc2f2d2e10ffe686ab991b449801116e420ba2a6dbda43ddbd943669120",
+      "skillPath": "skills/konsistent-fix-violations/SKILL.md",
+      "source": "vercel-labs/konsistent",
+      "sourceType": "github"
+    },
+    "modern-web-guidance": {
+      "commit": "9eb7c2884b645e85d6da1731fcaa96f5146f01a6",
+      "computedHash": "3bbe99737af239ef4acf33763f7cdf2c9695a0f9a46d07597908a264708d7002",
+      "skillPath": "skills/modern-web-guidance/SKILL.md",
+      "source": "GoogleChrome/modern-web-guidance",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

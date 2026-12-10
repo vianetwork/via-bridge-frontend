@@ -4,6 +4,7 @@ import {
   createWalletClient,
   custom,
   erc20Abi,
+  isAddressEqual,
   TransactionReceiptNotFoundError,
   type Address,
   type ContractFunctionArgs,
@@ -12,7 +13,7 @@ import {
   type Transaction,
   type TransactionReceipt,
 } from "viem";
-import { estimateContractGas, getTransaction, getTransactionCount, getTransactionReceipt, waitForTransactionReceipt, writeContract } from "viem/actions";
+import { estimateContractGas, getBlock, getBlockNumber, getTransaction, getTransactionCount, getTransactionReceipt, waitForTransactionReceipt, writeContract } from "viem/actions";
 import type { SendAttempt } from "@/lib/wallet/send-attempt";
 import { TransferFailedError } from "@/services/bridge/sent-transfer";
 import type { TransferStep } from "@/services/bridge/types";
@@ -29,6 +30,8 @@ export interface SendContext {
   report: (step: TransferStep) => void;
   /** Called with hash of transfer itself as soon as wallet returns it, before confirmation. */
   onSent?: (hash: `0x${string}`) => void;
+  /** Called when wallet is handed request that sends transfer itself: from then on it may be sent without hash coming back. */
+  onDispatch?: () => void;
   /** Called with that transaction once wallet's node gives it. It may never come. */
   onTransaction?: (hash: `0x${string}`, transaction: Transaction) => void;
 }
@@ -102,6 +105,27 @@ export async function isDropped(config: Config, chainId: number, { hash, from, n
   );
 }
 
+/** Transaction mined in sender's used nonce slot, for node without lookup by sender and nonce (Via). */
+export async function transactionByNonce(config: Config, chainId: number, sender: Address, nonce: number) {
+  // Adapted from aurora's getTransactionByNonce (viem instead of ethers v5, search from block 0 instead of saved height,
+  // Via's priority transactions skipped: they name receiver as sender, with nonce 0):
+  // https://github.com/aurora-is-near/rainbow-bridge-client/blob/de0c26437c62291e7aeeb3d4e64bcadc74c81ecc/packages/find-replacement-tx/src/index.ts#L13-L52
+  const client = publicClient(config, chainId);
+  let low = 0n;
+  let high = await getBlockNumber(client, { cacheTime: 0 });
+  // First block after which sender's count passes nonce: block that holds it.
+  while (low < high) {
+    const middle = (low + high) / 2n;
+    if ((await getTransactionCount(client, { address: sender, blockNumber: middle })) <= nonce) low = middle + 1n;
+    else high = middle;
+  }
+  const { transactions } = await getBlock(client, { blockNumber: low, includeTransactions: true });
+  const found = transactions.find((transaction) => transaction.typeHex !== "0xff" && isAddressEqual(transaction.from, sender) && transaction.nonce === nonce);
+  // Search that names nothing proves nothing: row stays on its way.
+  if (!found) throw new Error("The transaction in this nonce slot was not found");
+  return found;
+}
+
 /**
  * One contract write: checked by simulation on chain's RPC, sent through attempt's wallet, then confirmed.
  * `signing` is reported when request is handed to wallet, never earlier.
@@ -120,7 +144,10 @@ async function send<const abi extends Abi, name extends Write<abi>>(
   const gas = await estimateContractGas(publicClient(config, chainId), request as Parameters<typeof estimateContractGas>[1]);
 
   const wallet = createWalletClient({ account: attempt.address, chain, transport: custom(attempt.wallet, { retryCount: 0 }) });
-  attempt.onPrompt = () => report(steps.signing);
+  attempt.onPrompt = () => {
+    report(steps.signing);
+    if (steps === TRANSFER) context.onDispatch?.();
+  };
   const hash = await writeContract(wallet, { ...request, gas } as Parameters<typeof writeContract>[1]).catch((error: unknown) => {
     throw attempt.stopped ?? error;
   });

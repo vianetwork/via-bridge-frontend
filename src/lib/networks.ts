@@ -21,7 +21,9 @@ export const EthereumSepolia = defineChain({
   ...viemSepolia,
   rpcUrls: {
     default: {
-      http: process.env.NEXT_PUBLIC_SEPOLIA_RPC_URL ? [process.env.NEXT_PUBLIC_SEPOLIA_RPC_URL] : viemSepolia.rpcUrls.default.http,
+      // Tenderly's public gateway answers Vault claim-event search over whole deployment range.
+      // viem's default node refuses ranges over 1,000 blocks: it stays second, for reads when Tenderly fails.
+      http: process.env.NEXT_PUBLIC_SEPOLIA_RPC_URL ? [process.env.NEXT_PUBLIC_SEPOLIA_RPC_URL] : ["https://sepolia.gateway.tenderly.co", ...viemSepolia.rpcUrls.default.http],
     }
   },
 });

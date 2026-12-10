@@ -1,18 +1,20 @@
 "use client";
 
 import { useMemo } from "react";
-import { skipToken, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useMutation, useMutationState, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 import { formatUnits, getAddress, isAddress, isHash, type Address } from "viem";
 import { useConfig, useConnection, useReadContracts } from "wagmi";
+import { getContractEvents } from "wagmi/actions";
 import { EthereumSepolia } from "@/lib/networks";
 import { createSendAttempt, type ReviewedWallet } from "@/lib/wallet/send-attempt";
 import { VAULT_ABI } from "@/services/ethereum/abis";
-import { SUPPORTED_ASSETS } from "@/services/ethereum/config";
-import { claimStatus, withdrawalKeyId, type ClaimStatus, type WithdrawalKey } from "@/services/ethereum/claim-status";
+import { KNOWN_VAULTS } from "@/services/ethereum/config";
+import { claimStatus, hasClaimEvent, withdrawalKeyId, type ClaimStatus, type WithdrawalKey } from "@/services/ethereum/claim-status";
 import { executeEthereumClaim } from "@/services/ethereum/execute";
 import { API_BASE_URL } from "@/services/endpoints";
 import { trackSentTransfer } from "@/services/bridge/sent-transfer";
+import { NETWORK } from "@/services/config";
 import { TOKENS } from "@/services/bridge/tokens";
 import { readAll, savedRowsOf, useTransactionStore, type SavedRow } from "@/store/transaction-store";
 import type { Transaction } from "@/services/api/transactions";
@@ -20,6 +22,8 @@ import { refreshAfterTransfer } from "@/utils/queries";
 
 const REFRESH_MS = 120_000;
 const CLAIM_CHAIN = EthereumSepolia.id;
+// Both Sepolia vaults were deployed from this block on: no claim event is older.
+const VAULTS_DEPLOYED_AT = 9_824_547n;
 
 export interface ClaimableWithdrawal {
   key: WithdrawalKey;
@@ -31,8 +35,8 @@ export interface ClaimableWithdrawal {
   timestamp: number;
 }
 
-// Vaults this build knows. Backend names vault of each withdrawal, and Claim is sent only to one of these.
-const KNOWN_VAULTS = SUPPORTED_ASSETS.filter((asset) => asset.active).flatMap((asset) => Object.values(asset.vaultAddresses.ethereum).map((vault) => vault.toLowerCase()));
+// Backend names vault of each withdrawal, and Claim is sent only to one this build knows.
+const CLAIM_VAULTS: string[] = Object.values(KNOWN_VAULTS).map((vault) => vault.toLowerCase());
 
 /** USDC withdrawals in history list that carry everything Claim needs. Malformed rows and unknown vaults are left out. */
 function withdrawalsOf(transactions: Transaction[]): ClaimableWithdrawal[] {
@@ -40,7 +44,7 @@ function withdrawalsOf(transactions: Transaction[]): ClaimableWithdrawal[] {
     const { withdrawalId, withdrawalShares, withdrawalRecipient, withdrawalL1Vault, withdrawalPayloadHash } = transaction;
     if (transaction.type !== "withdraw" || !withdrawalId || !withdrawalShares || !withdrawalRecipient || !withdrawalL1Vault || !withdrawalPayloadHash) return [];
     if (!isAddress(withdrawalL1Vault) || !isAddress(withdrawalRecipient) || !isHash(withdrawalPayloadHash) || !/^\d+$/.test(withdrawalId) || !/^[1-9]\d*$/.test(withdrawalShares)) return [];
-    if (!KNOWN_VAULTS.includes(withdrawalL1Vault.toLowerCase())) return [];
+    if (!CLAIM_VAULTS.includes(withdrawalL1Vault.toLowerCase())) return [];
     return [{
       key: { chainId: CLAIM_CHAIN, vault: getAddress(withdrawalL1Vault), payloadHash: withdrawalPayloadHash },
       nonce: BigInt(withdrawalId),
@@ -108,7 +112,29 @@ export function useClaimStatuses(transactions: Transaction[]) {
   const claiming = useMutationState({ filters: { mutationKey: ["claim"], status: "pending" }, select: (mutation) => mutation.options.mutationKey?.[1] });
   const claimRows = useClaimRows();
   const loaded = useTransactionStore((state) => state.loaded);
+  const config = useConfig();
+  const provenBySavedClaim = new Set(claimRows.filter((row) => row.claimed).map(claimKeyId));
+  // Withdrawal vault calls claimed, claimed in earlier visit: its claim event is searched once.
+  // Node that refuses block range (default public one does) leaves "Vault reports claimed".
+  const events = useQueries({
+    queries: withdrawals.map(({ key, receiver, shares }, index) => {
+      const info = vault.data?.[index];
+      const search = info?.status === "success" && info.result[0] && !provenBySavedClaim.has(ids[index]);
+      return {
+        queryKey: ["claim-event", ids[index]],
+        queryFn: search
+          ? () =>
+              getContractEvents(config, { chainId: CLAIM_CHAIN, address: key.vault, abi: VAULT_ABI, eventName: "WithdrawalClaimed", args: { messageHash: key.payloadHash, receiver }, fromBlock: VAULTS_DEPLOYED_AT, strict: true })
+                .then((logs) => hasClaimEvent(logs, { key, receiver, shares }))
+          : skipToken,
+        staleTime: Number.POSITIVE_INFINITY,
+        retry: false,
+        refetchOnWindowFocus: false,
+      };
+    }),
+  });
 
+  const proven = new Set([...provenBySavedClaim, ...ids.filter((_, index) => events[index]?.data === true)]);
   const statuses = new Map<string, ClaimStatus>(
     ids.map((id, index) => {
       const info = vault.isError ? undefined : vault.data?.[index];
@@ -116,20 +142,19 @@ export function useClaimStatuses(transactions: Transaction[]) {
       // Before saved claims are read, a Claim on its way may be missing: nothing is offered yet.
       if (!loaded) return [id, "unknown"];
       return [id, claimStatus({
-        claimProven: saved.some((row) => row.claimed),
+        claimProven: proven.has(id),
         claimedInVault: info?.status === "success" ? info.result[0] : undefined,
         claiming: claiming.includes(id) || saved.length > 0,
         readiness: readiness.isError ? undefined : readiness.data?.[id],
       })];
     }),
   );
-  const proven = claimRows.filter((row) => row.claimed).map(claimKeyId);
 
   return {
     withdrawals,
     statusOf: (withdrawal: ClaimableWithdrawal): ClaimStatus => statuses.get(withdrawalKeyId(withdrawal.key)) ?? "unknown",
     /** Whether app saw vault's claim event itself. Without it, "claimed" is what vault's record says. */
-    isClaimProven: (withdrawal: ClaimableWithdrawal): boolean => proven.includes(withdrawalKeyId(withdrawal.key)),
+    isClaimProven: (withdrawal: ClaimableWithdrawal): boolean => proven.has(withdrawalKeyId(withdrawal.key)),
     isChecking: vault.isFetching || readiness.isFetching,
   };
 }
@@ -166,10 +191,10 @@ export function useClaim(withdrawal: ClaimableWithdrawal) {
         claim: { vault: key.vault, payloadHash: key.payloadHash, receiver, shares: shares.toString() },
       }));
       const { update } = useTransactionStore.getState();
-      const { txHash } = await trackSentTransfer(rows, async (onSent) => {
+      const { txHash } = await trackSentTransfer(NETWORK.ethereum, rows, async (onSent, onDispatch) => {
         const attempt = await createSendAttempt({ config, chainId: CLAIM_CHAIN, signal: new AbortController().signal, reviewed });
         try {
-          const receipt = await executeEthereumClaim({ config, attempt, chainId: CLAIM_CHAIN, report: () => undefined, onSent, onTransaction: rows.learn }, withdrawal);
+          const receipt = await executeEthereumClaim({ config, attempt, chainId: CLAIM_CHAIN, report: () => undefined, onSent, onDispatch, onTransaction: rows.learn }, withdrawal);
           return { txHash: receipt.transactionHash };
         } finally {
           attempt.release();

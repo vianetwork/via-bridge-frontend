@@ -4,7 +4,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { UserRejectedRequestError } from "viem";
-import { TransferUnconfirmedError } from "@/services/bridge/sent-transfer";
+import { NETWORKS } from "@/lib/networks";
+import { NoHashError, TransferUnconfirmedError } from "@/services/bridge/sent-transfer";
 import { useTransfer, type TransferRun } from "./use-transfer";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -98,6 +99,22 @@ describe("useTransfer", () => {
       transfer.submit({ amount: "1" });
     });
     await shows(() => expect(runs).toBe(1));
+  });
+
+  it("starts nothing again after the wallet gave no hash, until the form is reset", async () => {
+    let runs = 0;
+    await mount(async () => {
+      runs++;
+      throw new NoHashError(NETWORKS.testnet4.ethereum, new Error("connection closed"));
+    });
+    await submit("1");
+    await shows(() => expect([transfer.blocked, runs]).toEqual([true, 1]));
+    await submit("1");
+    expect(runs).toBe(1);
+    await settled(() => transfer.reset());
+    await shows(() => expect(transfer.blocked).toBe(false));
+    await submit("1");
+    await shows(() => expect(runs).toBe(2));
   });
 
   it("keeps what was submitted, whatever the form holds later", async () => {

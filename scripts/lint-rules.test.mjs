@@ -15,6 +15,7 @@ const FIXTURES = {
     'import { d } from "../store";',
     'import { e } from "ethers";',
     'const f = import("via-ethers");',
+    'import { g } from "./../components/y";',
   ],
   "src/lib/upward.test.tsx": ['import { s } from "@/store/transaction-store";'],
   "src/hooks/use-fixture.ts": ['import { s } from "@/store/transaction-store";', 'import { c } from "@/components/x";', 'import { e } from "ethers";'],
@@ -46,7 +47,7 @@ describe("import rules", () => {
   const at = (folder) => refused.filter((place) => place.startsWith(folder)).sort();
 
   it("refuses every way utils, lib and services reach components, the store or ethers, tests included", () => {
-    expect(at("src/utils/")).toEqual([1, 2, 3, 4, 5, 6, 7].map((line) => `src/utils/upward.ts:${line}`));
+    expect(at("src/utils/")).toEqual([1, 2, 3, 4, 5, 6, 7, 8].map((line) => `src/utils/upward.ts:${line}`));
     expect(at("src/lib/")).toEqual(["src/lib/upward.test.tsx:1"]);
   });
 

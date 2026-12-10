@@ -35,6 +35,16 @@ export interface SupportedAsset {
   vaultAddresses: AssetVaultAddresses;
 }
 
+/**
+ * Every vault deployed on Ethereum, also of asset closed to new transfers (`active: false`).
+ * Keep retired vault here while withdrawals to it may exist: history lists them, and Claim goes only to one of these.
+ */
+export const KNOWN_VAULTS = {
+  usdcStandard: "0xDfA2De059b80DD48c6f51E1ee791241f144a7F54",
+  usdcYield: "0x15Cc81D136277b5D38f75151dD5D0DB0571526Fc",
+} as const;
+
+/** Assets of form. `active` opens asset for new transfers. */
 export const SUPPORTED_ASSETS: SupportedAsset[] = [
   {
     symbol: "USDC",
@@ -49,34 +59,12 @@ export const SUPPORTED_ASSETS: SupportedAsset[] = [
     },
     vaultAddresses: {
       ethereum: {
-        standard: "0xDfA2De059b80DD48c6f51E1ee791241f144a7F54", 
-        yieldBearing: "0x15Cc81D136277b5D38f75151dD5D0DB0571526Fc",
+        standard: KNOWN_VAULTS.usdcStandard,
+        yieldBearing: KNOWN_VAULTS.usdcYield,
       },
       via: {
         standard: "0x59bc242EBB43e05707B05fBE04682C6E35EfB056", 
         yieldBearing: "0x327d741E500E11Ab69F9D1A496A0ab4F934fA463",
-      }
-    }
-  },
-  {
-    symbol: "USDT",
-    name: "Tether USD",
-    l2ValueSymbol: "vUSDT", // L2 yield token symbol
-    icon: "/logos/tokens/usdt.png",
-    decimals: 6,
-    minAmount: "0.000001", // Minimum amount to deposit/withdraw (0.000001 USDT)
-    active: false,
-    addresses: {
-      sepolia: "0xaA8E23Fb1079EA71e0a56F48a2aA51851D8433D0", // Standard Sepolia USDT
-    },
-    vaultAddresses: {
-      ethereum: {
-        standard: "0x...", // TODO: Add real address
-        yieldBearing: "0x...", // TODO: Add real address
-      },
-      via: {
-        standard: "0x...", // TODO: Add real address
-        yieldBearing: "0x...", // TODO: Add real address
       }
     }
   }

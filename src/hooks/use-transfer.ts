@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { TransferStep } from "@/services/bridge/types";
+import { NoHashError } from "@/services/bridge/sent-transfer";
 import { errorMessage, isCancelled } from "@/utils/errors";
 import { refreshAfterTransfer } from "@/utils/queries";
 
@@ -49,13 +50,16 @@ export function useTransfer<Variables, Result>(run: (variables: Variables, trans
   });
 
   const failure = mutation.error && !isCancelled(mutation.error) ? mutation.error : null;
+  // Wallet may have sent it: no new submit until person resets form.
+  const blocked = mutation.error instanceof NoHashError;
   return {
     submit: (variables: Variables) => {
-      if (running.current) return;
+      if (running.current || blocked) return;
       running.current = true;
       mutation.mutate(variables);
     },
     isPending: mutation.isPending,
+    blocked,
     step,
     canCancel: mutation.isPending && step === "Preparing",
     cancel: () => {

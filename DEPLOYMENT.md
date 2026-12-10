@@ -11,7 +11,7 @@ NEXT_PUBLIC_NETWORK=testnet4          # or regtest. Via mainnet is refused: it h
 NEXT_PUBLIC_API_URL=                  # bridge backend
 NEXT_PUBLIC_WALLETCONNECT_ID=         # WalletConnect project id
 NEXT_PUBLIC_ENABLE_FAUCET=false
-NEXT_PUBLIC_SEPOLIA_RPC_URL=          # optional, defaults to viem's public Sepolia RPC
+NEXT_PUBLIC_SEPOLIA_RPC_URL=          # optional, defaults to Tenderly's public gateway, then viem's public Sepolia RPC
 NEXT_PUBLIC_FEE_ESTIMATION_URL=       # optional, defaults to $NEXT_PUBLIC_API_URL/fee-estimation
 ```
 
