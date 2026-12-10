@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { UserRejectedRequestError } from "viem";
 import { NETWORKS } from "@/lib/networks";
-import { NoHashError, TransferFailedError, TransferUnconfirmedError, trackSentTransfer } from "./sent-transfer";
+import {
+  NoHashError,
+  TransferFailedError,
+  TransferUnconfirmedError,
+  trackSentTransfer,
+} from "./sent-transfer";
 
 const SEPOLIA = NETWORKS.testnet4.ethereum;
 
@@ -10,8 +15,13 @@ function history(saves = true) {
   const writes: string[] = [];
   const rows = {
     add: (hash: string) => (writes.push(`add ${hash}`), listed.push(hash), saves),
-    move: (from: string, to: string) => (writes.push(`move ${to}`), listed.splice(listed.indexOf(from), 1, to), saves),
-    remove: (hash: string) => void (writes.push(`remove ${hash}`), listed.splice(listed.indexOf(hash), 1)),
+    move: (from: string, to: string) => (
+      writes.push(`move ${to}`),
+      listed.splice(listed.indexOf(from), 1, to),
+      saves
+    ),
+    remove: (hash: string) =>
+      void (writes.push(`remove ${hash}`), listed.splice(listed.indexOf(hash), 1)),
   };
   return { listed, writes, rows };
 }
@@ -72,7 +82,11 @@ describe("trackSentTransfer", () => {
 
   it("lists nothing when the transfer failed before anything was sent", async () => {
     const { listed, rows } = history();
-    await expect(trackSentTransfer(SEPOLIA, rows, async () => Promise.reject(new Error("rejected in simulation")))).rejects.toThrow("rejected in simulation");
+    await expect(
+      trackSentTransfer(SEPOLIA, rows, async () =>
+        Promise.reject(new Error("rejected in simulation")),
+      ),
+    ).rejects.toThrow("rejected in simulation");
     expect(listed).toEqual([]);
   });
 
@@ -88,7 +102,11 @@ describe("trackSentTransfer", () => {
 
   it("says when browser storage refused the row", async () => {
     const { rows } = history(false);
-    const sent = await trackSentTransfer(SEPOLIA, rows, async (onSent) => (onSent("0xsent"), { txHash: "0xsent" }));
+    const sent = await trackSentTransfer(
+      SEPOLIA,
+      rows,
+      async (onSent) => (onSent("0xsent"), { txHash: "0xsent" }),
+    );
     expect(sent.savedOnDevice).toBe(false);
   });
 
@@ -99,13 +117,17 @@ describe("trackSentTransfer", () => {
       throw new Error("connection to the wallet closed");
     }).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(NoHashError);
-    expect((error as Error).message).toBe(`We did not receive a transaction hash. Check wallet activity on ${SEPOLIA.displayName} before trying again.`);
+    expect((error as Error).message).toBe(
+      `We did not receive a transaction hash. Check wallet activity on ${SEPOLIA.displayName} before trying again.`,
+    );
     expect(listed).toEqual([]);
   });
 
   it("keeps a locked Ledger a Ledger error, although the request reached it", async () => {
     const { rows } = history();
-    const locked = Object.assign(new Error("could not coalesce error"), { error: { message: "Ledger: Device is locked. Unlock it to continue" } });
+    const locked = Object.assign(new Error("could not coalesce error"), {
+      error: { message: "Ledger: Device is locked. Unlock it to continue" },
+    });
     await expect(
       trackSentTransfer(SEPOLIA, rows, async (_onSent, onDispatch) => {
         onDispatch();
@@ -120,7 +142,9 @@ describe("trackSentTransfer", () => {
       onSent("0xsent");
       throw new Error("RPC unavailable");
     }).catch((caught: unknown) => caught);
-    expect((error as Error).message).toContain("History could not be saved on this device: keep hash 0xsent");
+    expect((error as Error).message).toContain(
+      "History could not be saved on this device: keep hash 0xsent",
+    );
   });
 
   it("keeps a refusal in the wallet a refusal, although the request reached it", async () => {

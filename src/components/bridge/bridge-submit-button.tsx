@@ -26,19 +26,37 @@ interface BridgeSubmitButtonProps {
  * <BridgeSubmitButton mode="deposit" canSubmit={isValid} isSubmitting={isSubmitting} validationMessage = "Enter deposit amount" />
  * ```
  */
-export function BridgeSubmitButton({mode, canSubmit, isSubmitting, validationMessage, className}: BridgeSubmitButtonProps) {
+export function BridgeSubmitButton({
+  mode,
+  canSubmit,
+  isSubmitting,
+  validationMessage,
+  className,
+}: BridgeSubmitButtonProps) {
   const actionLabel = mode === "deposit" ? "Initiate Deposit" : "Initiate Withdrawal";
-  const label = canSubmit ? actionLabel : (validationMessage ?? "Enter transfer details to continue");
+  const label = canSubmit
+    ? actionLabel
+    : (validationMessage ?? "Enter transfer details to continue");
 
   return (
-    <button type="submit" disabled={!canSubmit || isSubmitting} className={cn("w-full py-4 rounded-md font-semibold text-base transition-colors", canSubmit && !isSubmitting ? "bg-blue-600 hover:bg-blue-700 text-white" : "bg-slate-300 text-slate-500 cursor-not-allowed", className)}>
+    <button
+      type="submit"
+      disabled={!canSubmit || isSubmitting}
+      className={cn(
+        "w-full py-4 rounded-md font-semibold text-base transition-colors",
+        canSubmit && !isSubmitting
+          ? "bg-blue-600 hover:bg-blue-700 text-white"
+          : "bg-slate-300 text-slate-500 cursor-not-allowed",
+        className,
+      )}
+    >
       {isSubmitting ? (
         <span className="flex items-center justify-center gap-2">
-        <Loader2 className="h-4 w-4 animate-spin" /> Processing...
+          <Loader2 className="h-4 w-4 animate-spin" /> Processing...
         </span>
-        ) : (
-          label
-        )}
+      ) : (
+        label
+      )}
     </button>
   );
 }

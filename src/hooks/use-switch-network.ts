@@ -9,7 +9,8 @@ export function useSwitchNetwork() {
   return useSwitchChain({
     mutation: {
       onError: (error) => {
-        if (!isCancelled(error)) toast.error("Could not switch network", { description: errorMessage(error) });
+        if (!isCancelled(error))
+          toast.error("Could not switch network", { description: errorMessage(error) });
       },
     },
   });

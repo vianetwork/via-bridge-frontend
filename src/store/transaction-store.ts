@@ -21,17 +21,39 @@ const digits = z.string().regex(/^\d+$/);
  * After reload these find transfer's speed-up by sender and nonce.
  * That works where node no longer knows first hash and offers that lookup.
  */
-const sent = z.looseObject({ nonce: z.int().nonnegative(), to: evmAddress.nullable(), input: z.string().refine((value) => isHex(value)), value: digits });
-const evm = { ...common, chainId: z.literal([ViaTestnet.id, EthereumSepolia.id]), hash: evmHash.transform(lower), from: evmAddress, sent: sent.optional() };
+const sent = z.looseObject({
+  nonce: z.int().nonnegative(),
+  to: evmAddress.nullable(),
+  input: z.string().refine((value) => isHex(value)),
+  value: digits,
+});
+const evm = {
+  ...common,
+  chainId: z.literal([ViaTestnet.id, EthereumSepolia.id]),
+  hash: evmHash.transform(lower),
+  from: evmAddress,
+  sent: sent.optional(),
+};
 // Loose: fields a newer build adds survive an update by this one.
 const savedRow = z.union([
-  z.looseObject({ ...common, type: z.literal("deposit"), chainId: z.undefined().optional(), hash: bitcoinTxid.transform(lower), from: z.string().min(1) }),
+  z.looseObject({
+    ...common,
+    type: z.literal("deposit"),
+    chainId: z.undefined().optional(),
+    hash: bitcoinTxid.transform(lower),
+    from: z.string().min(1),
+  }),
   z.looseObject({ ...evm, type: z.enum(["deposit", "withdraw"]) }),
   z.looseObject({
     ...evm,
     type: z.literal("claim"),
     chainId: z.literal(EthereumSepolia.id),
-    claim: z.looseObject({ vault: evmAddress, payloadHash: evmHash, receiver: evmAddress, shares: digits }),
+    claim: z.looseObject({
+      vault: evmAddress,
+      payloadHash: evmHash,
+      receiver: evmAddress,
+      shares: digits,
+    }),
     // Vault's claim event was seen in receipt of `hash`.
     claimed: z.literal(true).optional(),
   }),
@@ -40,19 +62,32 @@ const savedRow = z.union([
 /** Transfer or Claim sent from this browser, saved until backend reports it or it is known to have failed. Claims stay: backend never reports them. */
 export type SavedRow = z.infer<typeof savedRow>;
 // Known fields only: loose rows also carry an index signature, which `Omit` would collapse to.
-type WithoutKeys<Row> = Row extends unknown ? { [K in keyof Row as string extends K ? never : Exclude<K, "id" | "timestamp">]: Row[K] } : never;
+type WithoutKeys<Row> = Row extends unknown
+  ? { [K in keyof Row as string extends K ? never : Exclude<K, "id" | "timestamp">]: Row[K] }
+  : never;
 type NewRow = WithoutKeys<z.input<typeof savedRow>>;
 /** What later reads add to row, or hash that sped-up transfer confirmed under. */
 type RowChange = { hash?: string; sent?: SentTransaction; claimed?: true };
 export type SentTransaction = z.infer<typeof sent>;
 /** Saved form of transaction node gave: value as decimal digits, since JSON holds no bigint. */
-export const sentOf = ({ nonce, to, input, value }: Pick<ChainTransaction, "nonce" | "to" | "input" | "value">): SentTransaction => ({ nonce, to, input, value: value.toString() });
+export const sentOf = ({
+  nonce,
+  to,
+  input,
+  value,
+}: Pick<ChainTransaction, "nonce" | "to" | "input" | "value">): SentTransaction => ({
+  nonce,
+  to,
+  input,
+  value: value.toString(),
+});
 
 // Version is in key: older build never reads or overwrites newer layout.
 // Network is in key: regtest shares Via testnet's chain id, and Bitcoin rows name no chain.
 const PREFIX = `via-bridge.history.v1:${BRIDGE_CONFIG.defaultNetwork}:`;
 const keyOf = (row: Pick<SavedRow, "id">) => PREFIX + row.id;
-const isRow = (chainId: number | undefined, hash: string) => (row: SavedRow) => row.chainId === chainId && row.hash === hash.toLowerCase();
+const isRow = (chainId: number | undefined, hash: string) => (row: SavedRow) =>
+  row.chainId === chainId && row.hash === hash.toLowerCase();
 
 function parse(value: unknown): SavedRow | undefined {
   const parsed = savedRow.safeParse(value);
@@ -72,7 +107,8 @@ function attempt<T>(action: () => T): T | undefined {
 // Rows whose first save storage refused: they live in this page only, so their absence from storage says nothing.
 const pageOnly = new Set<string>();
 function write(row: SavedRow): boolean {
-  const saved = attempt(() => (localStorage.setItem(keyOf(row), JSON.stringify(row)), true)) === true;
+  const saved =
+    attempt(() => (localStorage.setItem(keyOf(row), JSON.stringify(row)), true)) === true;
   if (saved) pageOnly.delete(row.id);
   return saved;
 }
@@ -80,7 +116,8 @@ const read = (key: string) => attempt(() => parse(JSON.parse(localStorage.getIte
 
 /** Rows storage holds now. Storage that throws gives none. */
 export function readAll(): SavedRow[] {
-  const keys = attempt(() => Object.keys(localStorage).filter((key) => key.startsWith(PREFIX))) ?? [];
+  const keys =
+    attempt(() => Object.keys(localStorage).filter((key) => key.startsWith(PREFIX))) ?? [];
   // Value under wrong key is copy of another row, not row of its own.
   return keys.flatMap((key) => {
     const row = read(key);
@@ -107,7 +144,8 @@ interface TransactionState {
 }
 
 export const useTransactionStore = create<TransactionState>((set, get) => {
-  const adopt = (row: SavedRow) => set({ saved: get().saved.map((each) => (each.id === row.id ? row : each)) });
+  const adopt = (row: SavedRow) =>
+    set({ saved: get().saved.map((each) => (each.id === row.id ? row : each)) });
   const forget = (gone: SavedRow) => {
     attempt(() => localStorage.removeItem(keyOf(gone)));
     pageOnly.delete(gone.id);
@@ -121,7 +159,9 @@ export const useTransactionStore = create<TransactionState>((set, get) => {
     const listed = get().saved.find(isRow(chainId, hash));
     if (!listed) return undefined;
     // Missing key: removed by another tab. Storage that throws says nothing.
-    const stored = pageOnly.has(listed.id) ? undefined : attempt(() => localStorage.getItem(keyOf(listed)));
+    const stored = pageOnly.has(listed.id)
+      ? undefined
+      : attempt(() => localStorage.getItem(keyOf(listed)));
     if (stored === null) return void forget(listed);
     const current = (stored && attempt(() => parse(JSON.parse(stored)))) || listed;
     if (current.hash === listed.hash) return current;
@@ -131,12 +171,23 @@ export const useTransactionStore = create<TransactionState>((set, get) => {
   return {
     saved: [],
     loaded: false,
-    load: () => set({ saved: [...get().saved.filter((row) => pageOnly.has(row.id)), ...readAll().filter((row) => !pageOnly.has(row.id))], loaded: true }),
+    load: () =>
+      set({
+        saved: [
+          ...get().saved.filter((row) => pageOnly.has(row.id)),
+          ...readAll().filter((row) => !pageOnly.has(row.id)),
+        ],
+        loaded: true,
+      }),
     add: (input) => {
       const hash = input.hash.toLowerCase();
       const known = get().saved.find(isRow(input.chainId, hash));
       if (known) return !pageOnly.has(known.id);
-      const row = parse({ ...input, id: `${input.chainId ?? "bitcoin"}:${hash}`, timestamp: Date.now() });
+      const row = parse({
+        ...input,
+        id: `${input.chainId ?? "bitcoin"}:${hash}`,
+        timestamp: Date.now(),
+      });
       if (!row) {
         console.error("Transfer was not saved: its row has an impossible shape");
         return false;
@@ -159,8 +210,14 @@ export const useTransactionStore = create<TransactionState>((set, get) => {
       if (current) forget(current);
     },
     dropReported: (reported) => {
-      const hashes = new Set(reported.filter(({ status }) => status !== "Unknown").map(({ txHash }) => txHash.toLowerCase()));
-      get().saved.filter((row) => row.type !== "claim" && hashes.has(row.hash)).forEach(forget);
+      const hashes = new Set(
+        reported
+          .filter(({ status }) => status !== "Unknown")
+          .map(({ txHash }) => txHash.toLowerCase()),
+      );
+      get()
+        .saved.filter((row) => row.type !== "claim" && hashes.has(row.hash))
+        .forEach(forget);
     },
   };
 });
@@ -178,10 +235,13 @@ export function savedRowsOf(chainId: number | undefined, rowAt: (hash: string) =
   return {
     add: (hash: string) => store().add(rowAt(hash)),
     // History watcher may have moved row first: row storage holds at `to` counts, row only in memory does not.
-    move: (from: string, to: string) => store().update(chainId, from, { hash: to }) || readAll().some(isRow(chainId, to)),
-    learn: (hash: string, transaction: Parameters<typeof sentOf>[0]) => store().update(chainId, hash, { sent: sentOf(transaction) }),
+    move: (from: string, to: string) =>
+      store().update(chainId, from, { hash: to }) || readAll().some(isRow(chainId, to)),
+    learn: (hash: string, transaction: Parameters<typeof sentOf>[0]) =>
+      store().update(chainId, hash, { sent: sentOf(transaction) }),
     remove: (hash: string) => store().remove(chainId, hash),
   };
 }
 
-export const isBitcoinTransaction = (transaction: Pick<Transaction, "symbol">) => (transaction.symbol ?? "BTC") === "BTC";
+export const isBitcoinTransaction = (transaction: Pick<Transaction, "symbol">) =>
+  (transaction.symbol ?? "BTC") === "BTC";

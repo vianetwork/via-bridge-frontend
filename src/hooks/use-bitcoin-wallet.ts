@@ -50,14 +50,27 @@ export function useBitcoinWallet() {
       if (!isCancelled(error)) toast.error("Xverse", { description: error.message });
     },
   };
-  const account = useQuery({ queryKey: ACCOUNT_KEY, queryFn: ({ signal }) => readBitcoinAccount(signal), staleTime: Number.POSITIVE_INFINITY, retry: false });
+  const account = useQuery({
+    queryKey: ACCOUNT_KEY,
+    queryFn: ({ signal }) => readBitcoinAccount(signal),
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  });
   const connect = useMutation({
-    mutationFn: () => askXverse("wallet_connect", { addresses: [AddressPurpose.Payment], message: "Connect to Via Bridge" }),
+    mutationFn: () =>
+      askXverse("wallet_connect", {
+        addresses: [AddressPurpose.Payment],
+        message: "Connect to Via Bridge",
+      }),
     ...settled,
   });
-  const disconnect = useMutation({ mutationFn: () => askXverse("wallet_disconnect", null), ...settled });
+  const disconnect = useMutation({
+    mutationFn: () => askXverse("wallet_disconnect", null),
+    ...settled,
+  });
   const switchNetwork = useMutation({
-    mutationFn: () => askXverse("wallet_changeNetwork", { name: EXPECTED_NETWORK[BRIDGE_CONFIG.defaultNetwork] }),
+    mutationFn: () =>
+      askXverse("wallet_changeNetwork", { name: EXPECTED_NETWORK[BRIDGE_CONFIG.defaultNetwork] }),
     ...settled,
   });
 
@@ -68,7 +81,10 @@ export function useBitcoinWallet() {
     account: current,
     isLoading: account.isPending,
     // Xverse has reported Testnet4 as Signet. Kept until check with current Xverse build shows it no longer does.
-    isCorrectNetwork: network === EXPECTED_NETWORK[BRIDGE_CONFIG.defaultNetwork] || (network === BitcoinNetworkType.Signet && BRIDGE_CONFIG.defaultNetwork === BitcoinNetwork.TESTNET),
+    isCorrectNetwork:
+      network === EXPECTED_NETWORK[BRIDGE_CONFIG.defaultNetwork] ||
+      (network === BitcoinNetworkType.Signet &&
+        BRIDGE_CONFIG.defaultNetwork === BitcoinNetwork.TESTNET),
     connect,
     disconnect,
     switchNetwork,

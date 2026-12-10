@@ -11,7 +11,10 @@ export const VIA_RPC_URL = NETWORK.via.chain.rpcUrls.default.http[0];
 // https://github.com/lifinance/widget/blob/f4526cf386c3ea41d41c05eb8928de6c825d12c0/packages/widget-provider-ethereum/src/utils/createDefaultWagmiConfig.ts#L103-L113
 const usedWalletConnect = () => {
   try {
-    return typeof window !== "undefined" && window.localStorage.getItem("wagmi.recentConnectorId")?.includes("walletConnect") === true;
+    return (
+      typeof window !== "undefined" &&
+      window.localStorage.getItem("wagmi.recentConnectorId")?.includes("walletConnect") === true
+    );
   } catch {
     return false;
   }
@@ -27,7 +30,9 @@ export const wagmiConfig: Config = createConfig({
   ssr: true,
   transports: {
     [NETWORK.via.chain.id]: http(VIA_RPC_URL),
-    [NETWORK.ethereum.chain.id]: fallback(NETWORK.ethereum.chain.rpcUrls.default.http.map((url) => http(url))),
+    [NETWORK.ethereum.chain.id]: fallback(
+      NETWORK.ethereum.chain.rpcUrls.default.http.map((url) => http(url)),
+    ),
   },
   connectors: usedWalletConnect() ? [walletConnectConnector()] : [],
 });

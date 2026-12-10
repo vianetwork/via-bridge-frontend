@@ -2,17 +2,31 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { savedRowsOf, useTransactionStore } from "./transaction-store";
 
-vi.hoisted(() => Object.assign(process.env, { NEXT_PUBLIC_NETWORK: "testnet4", NEXT_PUBLIC_API_URL: "https://api.test.vianetwork.xyz", NEXT_PUBLIC_WALLETCONNECT_ID: "test" }));
+vi.hoisted(() =>
+  Object.assign(process.env, {
+    NEXT_PUBLIC_NETWORK: "testnet4",
+    NEXT_PUBLIC_API_URL: "https://api.test.vianetwork.xyz",
+    NEXT_PUBLIC_WALLETCONNECT_ID: "test",
+  }),
+);
 
 const OLD = `0x${"aa".repeat(32)}`;
 const NEW = `0x${"bb".repeat(32)}`;
 const LATER = `0x${"cc".repeat(32)}`;
 const SENDER = `0x${"11".repeat(20)}`;
 const VIA = 25223;
-const row = { type: "withdraw", chainId: VIA, hash: OLD, from: SENDER, amount: "1", symbol: "USDC" } as const;
+const row = {
+  type: "withdraw",
+  chainId: VIA,
+  hash: OLD,
+  from: SENDER,
+  amount: "1",
+  symbol: "USDC",
+} as const;
 const store = () => useTransactionStore.getState();
 const hashes = () => store().saved.map(({ hash }) => hash);
-const keys = () => Object.keys(localStorage).filter((key) => key.startsWith("via-bridge.history.v1:"));
+const keys = () =>
+  Object.keys(localStorage).filter((key) => key.startsWith("via-bridge.history.v1:"));
 /** What next page load reads. */
 const reload = () => {
   useTransactionStore.setState({ saved: [], loaded: false });
@@ -112,7 +126,10 @@ describe("saved transfers", () => {
   it("keeps the hash another tab moved the row to when a late read of the old hash arrives", () => {
     store().add(row);
     const key = keys()[0];
-    localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key)!), hash: NEW }));
+    localStorage.setItem(
+      key,
+      JSON.stringify({ ...JSON.parse(localStorage.getItem(key)!), hash: NEW }),
+    );
     store().update(VIA, OLD, { hash: LATER });
     reload();
     expect(hashes()).toEqual([NEW]);
@@ -121,7 +138,10 @@ describe("saved transfers", () => {
   it("keeps the row another tab moved to a newer hash when the old hash is known to have failed", () => {
     store().add(row);
     const key = keys()[0];
-    localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key)!), hash: NEW }));
+    localStorage.setItem(
+      key,
+      JSON.stringify({ ...JSON.parse(localStorage.getItem(key)!), hash: NEW }),
+    );
     store().remove(VIA, OLD);
     reload();
     expect(hashes()).toEqual([NEW]);
@@ -130,7 +150,10 @@ describe("saved transfers", () => {
   it("keeps a field a newer build saved when this build updates the row", () => {
     store().add(row);
     const key = keys()[0];
-    localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key)!), input: "0x1234" }));
+    localStorage.setItem(
+      key,
+      JSON.stringify({ ...JSON.parse(localStorage.getItem(key)!), input: "0x1234" }),
+    );
     store().update(VIA, OLD, { hash: NEW });
     expect(JSON.parse(localStorage.getItem(key)!)).toMatchObject({ hash: NEW, input: "0x1234" });
   });
@@ -148,16 +171,27 @@ describe("saved transfers", () => {
     store().add(row);
     store().dropReported([{ txHash: OLD, status: "Unknown" }]);
     expect(hashes()).toEqual([OLD]);
-    store().dropReported([{ txHash: OLD.toUpperCase().replace("0X", "0x"), status: "ExecutedOnL2" }]);
+    store().dropReported([
+      { txHash: OLD.toUpperCase().replace("0X", "0x"), status: "ExecutedOnL2" },
+    ]);
     reload();
     expect(hashes()).toEqual([]);
   });
 
   it.each([
     ["no JSON", "not json"],
-    ["a claim with a Bitcoin hash", JSON.stringify({ ...row, type: "claim", chainId: undefined, hash: "ab".repeat(32), id: "x" })],
-    ["a timestamp no date holds", JSON.stringify({ ...row, id: `${VIA}:${NEW}`, hash: NEW, timestamp: 8_640_000_000_000_001 })],
-    ["a row filed under another row's key", JSON.stringify({ ...row, id: `${VIA}:${OLD}`, timestamp: 1 })],
+    [
+      "a claim with a Bitcoin hash",
+      JSON.stringify({ ...row, type: "claim", chainId: undefined, hash: "ab".repeat(32), id: "x" }),
+    ],
+    [
+      "a timestamp no date holds",
+      JSON.stringify({ ...row, id: `${VIA}:${NEW}`, hash: NEW, timestamp: 8_640_000_000_000_001 }),
+    ],
+    [
+      "a row filed under another row's key",
+      JSON.stringify({ ...row, id: `${VIA}:${OLD}`, timestamp: 1 }),
+    ],
   ])("drops a saved value with %s, and only that one", (_name, value) => {
     store().add(row);
     localStorage.setItem(`via-bridge.history.v1:testnet4:${VIA}:${NEW}`, value);

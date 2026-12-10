@@ -24,15 +24,22 @@ const WALLETCONNECT = {
   style: ["https://fonts.googleapis.com"],
   font: ["https://fonts.gstatic.com", "https://fonts.reown.com"],
   connect: [
-    "https://rpc.walletconnect.com", "https://rpc.walletconnect.org",
-    "https://relay.walletconnect.com", "https://relay.walletconnect.org",
-    "wss://relay.walletconnect.com", "wss://relay.walletconnect.org",
-    "https://pulse.walletconnect.com", "https://pulse.walletconnect.org",
-    "https://api.web3modal.com", "https://api.web3modal.org",
+    "https://rpc.walletconnect.com",
+    "https://rpc.walletconnect.org",
+    "https://relay.walletconnect.com",
+    "https://relay.walletconnect.org",
+    "wss://relay.walletconnect.com",
+    "wss://relay.walletconnect.org",
+    "https://pulse.walletconnect.com",
+    "https://pulse.walletconnect.org",
+    "https://api.web3modal.com",
+    "https://api.web3modal.org",
   ],
   frame: [
-    "https://verify.walletconnect.com", "https://verify.walletconnect.org",
-    "https://secure.walletconnect.com", "https://secure.walletconnect.org",
+    "https://verify.walletconnect.com",
+    "https://verify.walletconnect.org",
+    "https://secure.walletconnect.com",
+    "https://secure.walletconnect.org",
   ],
 };
 
@@ -41,11 +48,18 @@ export async function externalOrigins() {
   // Both modules read process.env at import: load .env files `next build` used first.
   nextEnv.loadEnvConfig(process.cwd());
   const { CHAINS, NETWORKS } = await import("../src/lib/networks.ts");
-  const { API_BASE_URL, FEE_ESTIMATION_URL, BTC_API } = await import("../src/services/endpoints.ts");
-  if (!API_BASE_URL) throw new Error("NEXT_PUBLIC_API_URL is not set: its host belongs in the CSP and the host check");
+  const { API_BASE_URL, FEE_ESTIMATION_URL, BTC_API } =
+    await import("../src/services/endpoints.ts");
+  if (!API_BASE_URL)
+    throw new Error(
+      "NEXT_PUBLIC_API_URL is not set: its host belongs in the CSP and the host check",
+    );
   // src/lib/env.ts refuses any build whose network has no Via chain.
   const viaChain = NETWORKS[process.env.NEXT_PUBLIC_NETWORK]?.via.chain;
-  if (!viaChain) throw new Error("NEXT_PUBLIC_NETWORK names no Via chain: its RPC host belongs in the CSP and the host check");
+  if (!viaChain)
+    throw new Error(
+      "NEXT_PUBLIC_NETWORK names no Via chain: its RPC host belongs in the CSP and the host check",
+    );
   const called = [
     ...[...CHAINS, viaChain].flatMap((chain) => chain.rpcUrls.default.http),
     API_BASE_URL,
@@ -61,7 +75,9 @@ export async function externalOrigins() {
 
 export function inlineScriptHashes(html) {
   const scripts = new JSDOM(html).window.document.querySelectorAll("script:not([src])");
-  const hashes = [...scripts].map((script) => `'sha256-${createHash("sha256").update(script.textContent).digest("base64")}'`);
+  const hashes = [...scripts].map(
+    (script) => `'sha256-${createHash("sha256").update(script.textContent).digest("base64")}'`,
+  );
   return [...new Set(hashes)];
 }
 
@@ -82,7 +98,9 @@ function csp(origins, scriptHashes) {
     ["object-src 'none'"],
     ["base-uri 'self'"],
     ["form-action 'self'"],
-  ].map((directive) => directive.join(" ")).join("; ");
+  ]
+    .map((directive) => directive.join(" "))
+    .join("; ");
 }
 
 // Workers Static Assets applies matching rules in byte order of paths, whatever order file lists them in.
@@ -93,7 +111,8 @@ const sortsBefore = (left, right) => Buffer.compare(Buffer.from(left), Buffer.fr
  * `htmlByRoute` maps URL path to its HTML, and "/*" to 404 page, which answers every unknown path.
  */
 export function headersFile(htmlByRoute, origins) {
-  const policy = (htmls) => `${CSP_HEADER}: ${csp(origins, [...new Set(htmls.flatMap(inlineScriptHashes))])}`;
+  const policy = (htmls) =>
+    `${CSP_HEADER}: ${csp(origins, [...new Set(htmls.flatMap(inlineScriptHashes))])}`;
   const pages = Object.entries(htmlByRoute).filter(([route]) => route !== "/*");
   // "/" is applied before "/*" and cannot drop that policy: "/*" carries its hashes too, "/" gets no rule.
   const early = pages.filter(([route]) => sortsBefore(route, "/*"));
@@ -105,7 +124,9 @@ export function headersFile(htmlByRoute, origins) {
   ].map((rule) => rule.join("\n  "));
   const text = `${rules.join("\n\n")}\n`;
   const longest = Math.max(...text.split("\n").map((line) => line.length));
-  if (longest > MAX_LINE) throw new Error(`_headers: a line is ${longest} characters, Cloudflare's limit is ${MAX_LINE}`);
-  if (rules.length > MAX_RULES) throw new Error(`_headers: ${rules.length} rules, Cloudflare's limit is ${MAX_RULES}`);
+  if (longest > MAX_LINE)
+    throw new Error(`_headers: a line is ${longest} characters, Cloudflare's limit is ${MAX_LINE}`);
+  if (rules.length > MAX_RULES)
+    throw new Error(`_headers: ${rules.length} rules, Cloudflare's limit is ${MAX_RULES}`);
   return text;
 }

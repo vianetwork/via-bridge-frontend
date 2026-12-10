@@ -1,5 +1,5 @@
-@import 'tailwindcss';
-@import 'tw-animate-css';
+@import "tailwindcss";
+@import "tw-animate-css";
 
 @utility container {
   margin-inline: auto;
@@ -146,7 +146,7 @@ input[type="range"].amount-slider::-webkit-slider-thumb {
   border: 3px solid var(--color-emerald-500);
   border-radius: 50%;
   cursor: grab;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
 }
 input[type="range"].amount-slider::-webkit-slider-thumb:hover {
   transform: scale(1.08);
@@ -162,5 +162,5 @@ input[type="range"].amount-slider::-moz-range-thumb {
   border: 3px solid var(--color-emerald-500);
   border-radius: 50%;
   cursor: grab;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
 }

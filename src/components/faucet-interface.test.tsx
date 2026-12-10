@@ -19,11 +19,19 @@ vi.mock("wagmi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("wagmi")>()),
   useConnection: () => ({ address: wallet.address }),
 }));
-vi.mock("@/services/api/faucet", () => ({ requestFaucetFunds: vi.fn(), getTransactionHash: vi.fn() }));
+vi.mock("@/services/api/faucet", () => ({
+  requestFaucetFunds: vi.fn(),
+  getTransactionHash: vi.fn(),
+}));
 // Captcha solved: every request carries proof.
 vi.mock("@/components/altcha-widget", () => ({ default: () => null }));
 vi.mock("@/hooks/use-altcha", () => ({
-  useAltcha: () => ({ altchaState: { token: "proof", isVerified: true }, handleVerify: vi.fn(), handleError: vi.fn(), resetAltcha: vi.fn() }),
+  useAltcha: () => ({
+    altchaState: { token: "proof", isVerified: true },
+    handleVerify: vi.fn(),
+    handleError: vi.fn(),
+    resetAltcha: vi.fn(),
+  }),
 }));
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -34,14 +42,22 @@ const HASH = `0x${"12".repeat(32)}` as const;
 
 let root: Root;
 let client: QueryClient;
-const render = () => act(() => root.render(<QueryClientProvider client={client}><FaucetInterface /></QueryClientProvider>));
+const render = () =>
+  act(() =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <FaucetInterface />
+      </QueryClientProvider>,
+    ),
+  );
 const field = () => document.querySelector("input")!;
 const button = () => document.querySelector("button")!;
 const text = () => document.body.textContent ?? "";
-const type = (value: string) => act(() => {
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field(), value);
-  field().dispatchEvent(new Event("input", { bubbles: true }));
-});
+const type = (value: string) =>
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field(), value);
+    field().dispatchEvent(new Event("input", { bubbles: true }));
+  });
 const switchAccount = (address: string) => {
   wallet.address = address;
   return render();

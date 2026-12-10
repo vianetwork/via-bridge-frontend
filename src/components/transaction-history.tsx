@@ -1,19 +1,36 @@
-
 import { ExternalLink, Clock, CheckCircle, XCircle, RefreshCw, HelpCircle } from "lucide-react";
 import { Fragment } from "react";
 import { formatDistanceToNow } from "date-fns";
 import { Button } from "@/components/ui/button";
 import type { Transaction } from "@/services/api/transactions";
 
-const PENDING = { Icon: Clock, iconClass: "text-gray-400", labelClass: "text-gray-400", label: "Pending:", text: "Transaction in mempool" };
-const PROCESSED = { Icon: CheckCircle, iconClass: "text-green-500", labelClass: "text-green-400", label: "Processed:", text: "Transaction completed successfully" };
+const PENDING = {
+  Icon: Clock,
+  iconClass: "text-gray-400",
+  labelClass: "text-gray-400",
+  label: "Pending:",
+  text: "Transaction in mempool",
+};
+const PROCESSED = {
+  Icon: CheckCircle,
+  iconClass: "text-green-500",
+  labelClass: "text-green-400",
+  label: "Processed:",
+  text: "Transaction completed successfully",
+};
 
 const LEGEND = [
   {
     title: "Deposit",
     rows: [
       PENDING,
-      { Icon: Clock, iconClass: "text-yellow-500", labelClass: "text-yellow-400", label: "InProgress:", text: "Transaction in progress" },
+      {
+        Icon: Clock,
+        iconClass: "text-yellow-500",
+        labelClass: "text-yellow-400",
+        label: "InProgress:",
+        text: "Transaction in progress",
+      },
       PROCESSED,
     ],
   },
@@ -21,11 +38,41 @@ const LEGEND = [
     title: "Withdraw",
     rows: [
       PENDING,
-      { Icon: Clock, iconClass: "text-blue-500", labelClass: "text-blue-400", label: "ExecutedOnL2:", text: "Transaction executed on L2" },
-      { Icon: Clock, iconClass: "text-yellow-500", labelClass: "text-yellow-400", label: "CommittedToL1:", text: "Committed to L1 blockchain" },
-      { Icon: Clock, iconClass: "text-orange-500", labelClass: "text-orange-400", label: "ProvedOnL1:", text: "Proof verified on L1" },
-      { Icon: Clock, iconClass: "text-purple-500", labelClass: "text-purple-400", label: "ExecutedOnL1:", text: "Executed on L1 blockchain" },
-      { Icon: Clock, iconClass: "text-purple-500", labelClass: "text-purple-400", label: "Relayed:", text: "Delivered to the vault on Ethereum. Claim it to receive the funds" },
+      {
+        Icon: Clock,
+        iconClass: "text-blue-500",
+        labelClass: "text-blue-400",
+        label: "ExecutedOnL2:",
+        text: "Transaction executed on L2",
+      },
+      {
+        Icon: Clock,
+        iconClass: "text-yellow-500",
+        labelClass: "text-yellow-400",
+        label: "CommittedToL1:",
+        text: "Committed to L1 blockchain",
+      },
+      {
+        Icon: Clock,
+        iconClass: "text-orange-500",
+        labelClass: "text-orange-400",
+        label: "ProvedOnL1:",
+        text: "Proof verified on L1",
+      },
+      {
+        Icon: Clock,
+        iconClass: "text-purple-500",
+        labelClass: "text-purple-400",
+        label: "ExecutedOnL1:",
+        text: "Executed on L1 blockchain",
+      },
+      {
+        Icon: Clock,
+        iconClass: "text-purple-500",
+        labelClass: "text-purple-400",
+        label: "Relayed:",
+        text: "Delivered to the vault on Ethereum. Claim it to receive the funds",
+      },
       PROCESSED,
     ],
   },
@@ -41,7 +88,13 @@ interface TransactionHistoryProps {
   transactions: Transaction[];
 }
 
-export function TransactionHistory({ isLoading = false, isPartial = false, isUnavailable = false, onRefresh, transactions }: TransactionHistoryProps) {
+export function TransactionHistory({
+  isLoading = false,
+  isPartial = false,
+  isUnavailable = false,
+  onRefresh,
+  transactions,
+}: TransactionHistoryProps) {
   return (
     <div className="w-full">
       <div className="flex justify-between items-center mb-2">
@@ -55,7 +108,7 @@ export function TransactionHistory({ isLoading = false, isPartial = false, isUna
               disabled={isLoading}
               className="h-8 w-8 p-0"
             >
-              <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
               <span className="sr-only">Refresh</span>
             </Button>
           )}
@@ -65,7 +118,9 @@ export function TransactionHistory({ isLoading = false, isPartial = false, isUna
               <div className="text-left space-y-1">
                 {LEGEND.map(({ title, rows }) => (
                   <Fragment key={title}>
-                    <div><span className="text-gray-300 font-bold">{title}</span></div>
+                    <div>
+                      <span className="text-gray-300 font-bold">{title}</span>
+                    </div>
                     {rows.map(({ Icon, iconClass, labelClass, label, text }) => (
                       <div key={label} className="flex items-center space-x-2">
                         <Icon className={`h-4 w-4 ${iconClass}`} />
@@ -77,12 +132,15 @@ export function TransactionHistory({ isLoading = false, isPartial = false, isUna
               </div>
             </div>
           </div>
-
         </div>
       </div>
 
       {(isPartial || isUnavailable) && transactions.length > 0 && (
-        <p role="status" className="mb-2 text-xs text-amber-700">{isUnavailable ? "History could not be loaded. Only transfers sent from this browser are shown. Trying again." : "Some transactions could not be read and are not shown."}</p>
+        <p role="status" className="mb-2 text-xs text-amber-700">
+          {isUnavailable
+            ? "History could not be loaded. Only transfers sent from this browser are shown. Trying again."
+            : "Some transactions could not be read and are not shown."}
+        </p>
       )}
       {transactions.length === 0 ? (
         <div role="status" className="py-8 text-center text-sm text-muted-foreground">
@@ -96,21 +154,39 @@ export function TransactionHistory({ isLoading = false, isPartial = false, isUna
           <div className="h-[150px] overflow-y-auto pr-1">
             <div className="space-y-2 p-2">
               {transactions.map((tx) => (
-                <div key={tx.id} className="flex items-start justify-between rounded-md border p-3 text-sm">
+                <div
+                  key={tx.id}
+                  className="flex items-start justify-between rounded-md border p-3 text-sm"
+                >
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
-                      {tx.status === 'ExecutedOnL2' && <Clock className="h-4 w-4 text-blue-500" />}
-                      {tx.status === 'CommittedToL1' && <Clock className="h-4 w-4 text-yellow-500" />}
-                      {tx.status === 'ProvedOnL1' && <Clock className="h-4 w-4 text-orange-500" />}
-                      {(tx.status === 'ExecutedOnL1' || tx.status === 'Relayed') && <Clock className="h-4 w-4 text-purple-500" />}
-                      {tx.status === 'InProgress' && <Clock className="h-4 w-4 text-amber-500" />}
-                      {tx.status === 'Pending' && <Clock className="h-4 w-4 text-gray-400" />}
-                      {tx.status === 'Processed' && <CheckCircle className="h-4 w-4 text-green-500" />}
-                      {tx.status === 'Failed' && <XCircle className="h-4 w-4 text-red-500" />}
-                      {tx.status === 'Unknown' && <HelpCircle className="h-4 w-4 text-gray-400" aria-label="Status not recognised" />}
+                      {tx.status === "ExecutedOnL2" && <Clock className="h-4 w-4 text-blue-500" />}
+                      {tx.status === "CommittedToL1" && (
+                        <Clock className="h-4 w-4 text-yellow-500" />
+                      )}
+                      {tx.status === "ProvedOnL1" && <Clock className="h-4 w-4 text-orange-500" />}
+                      {(tx.status === "ExecutedOnL1" || tx.status === "Relayed") && (
+                        <Clock className="h-4 w-4 text-purple-500" />
+                      )}
+                      {tx.status === "InProgress" && <Clock className="h-4 w-4 text-amber-500" />}
+                      {tx.status === "Pending" && <Clock className="h-4 w-4 text-gray-400" />}
+                      {tx.status === "Processed" && (
+                        <CheckCircle className="h-4 w-4 text-green-500" />
+                      )}
+                      {tx.status === "Failed" && <XCircle className="h-4 w-4 text-red-500" />}
+                      {tx.status === "Unknown" && (
+                        <HelpCircle
+                          className="h-4 w-4 text-gray-400"
+                          aria-label="Status not recognised"
+                        />
+                      )}
 
-                      <span className="font-medium capitalize">{tx.type} {tx.amount} {tx.symbol || 'BTC'}</span>
-                      {tx.status === 'Relayed' && <span className="text-xs text-purple-700">Relayed to vault</span>}
+                      <span className="font-medium capitalize">
+                        {tx.type} {tx.amount} {tx.symbol || "BTC"}
+                      </span>
+                      {tx.status === "Relayed" && (
+                        <span className="text-xs text-purple-700">Relayed to vault</span>
+                      )}
                       <span className="text-xs text-muted-foreground">
                         {formatDistanceToNow(tx.timestamp, { addSuffix: true })}
                       </span>

@@ -17,7 +17,16 @@ interface SubmitSectionProps {
 }
 
 /** Recipient field and submit button of USDC Deposit or Withdrawal. Button submits enclosing form. */
-export function SubmitSection({ mode, manualRecipient, onManualRecipientChange, canSubmit, isSubmitting, validationMessage, error, errorExplorerUrl }: SubmitSectionProps) {
+export function SubmitSection({
+  mode,
+  manualRecipient,
+  onManualRecipientChange,
+  canSubmit,
+  isSubmitting,
+  validationMessage,
+  error,
+  errorExplorerUrl,
+}: SubmitSectionProps) {
   const isDeposit = mode === "deposit";
   return (
     <div className="space-y-4">
@@ -28,14 +37,24 @@ export function SubmitSection({ mode, manualRecipient, onManualRecipientChange, 
         manual={manualRecipient}
         onManualChange={onManualRecipientChange}
       />
-      <BridgeSubmitButton mode={mode} canSubmit={canSubmit} isSubmitting={isSubmitting} validationMessage={validationMessage} />
+      <BridgeSubmitButton
+        mode={mode}
+        canSubmit={canSubmit}
+        isSubmitting={isSubmitting}
+        validationMessage={validationMessage}
+      />
       {error && (
         <p role="alert" className="text-sm text-red-600">
           {error}
           {errorExplorerUrl && (
             <>
               {" "}
-              <a href={errorExplorerUrl} target="_blank" rel="noopener noreferrer" className="underline">
+              <a
+                href={errorExplorerUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline"
+              >
                 Open the transaction in the explorer
               </a>
             </>

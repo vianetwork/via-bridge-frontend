@@ -19,5 +19,11 @@ export function useRecipientWallet(mode: Mode) {
       switchNetwork: () => bitcoin.switchNetwork.mutate(),
     };
   }
-  return { connected: evm.address !== undefined, correctNetwork: true, address: evm.address, connect: undefined, switchNetwork: undefined };
+  return {
+    connected: evm.address !== undefined,
+    correctNetwork: true,
+    address: evm.address,
+    connect: undefined,
+    switchNetwork: undefined,
+  };
 }

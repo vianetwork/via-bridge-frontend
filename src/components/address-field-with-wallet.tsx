@@ -17,7 +17,15 @@ interface AddressFieldWithWalletProps {
   className?: string;
 }
 
-export default function AddressFieldWithWallet({ mode, label, className, allowManualOverride = true, manual, onManualChange, placeholder }: AddressFieldWithWalletProps) {
+export default function AddressFieldWithWallet({
+  mode,
+  label,
+  className,
+  allowManualOverride = true,
+  manual,
+  onManualChange,
+  placeholder,
+}: AddressFieldWithWalletProps) {
   const isEvm = mode !== "bitcoin";
   const openConnect = useConnectDialog((state) => state.setOpen);
   const wallet = useRecipientWallet(mode);
@@ -52,10 +60,14 @@ export default function AddressFieldWithWallet({ mode, label, className, allowMa
     <div className={className ? `mb-8 ${className}` : "mb-8"}>
       {/* Header: Field label and source pill */}
       <div className="flex items-center justify-between mb-4">
-        <label className="text-sm font-semibold text-slate-900 uppercase tracking-wide">{computedLabel}</label>
+        <label className="text-sm font-semibold text-slate-900 uppercase tracking-wide">
+          {computedLabel}
+        </label>
         {(usingWallet || usingManual) && (
-          <div className={`text-[10px] font-semibold px-3 py-1 rounded-full border shadow-xs ${usingManual ? 'border-slate-300 text-slate-700 bg-white' : 'border-blue-200 text-blue-700 bg-blue-50'}`}>
-            {usingManual ? 'Source: Manual' : 'Source: Wallet'}
+          <div
+            className={`text-[10px] font-semibold px-3 py-1 rounded-full border shadow-xs ${usingManual ? "border-slate-300 text-slate-700 bg-white" : "border-blue-200 text-blue-700 bg-blue-50"}`}
+          >
+            {usingManual ? "Source: Manual" : "Source: Wallet"}
           </div>
         )}
       </div>
@@ -74,13 +86,17 @@ export default function AddressFieldWithWallet({ mode, label, className, allowMa
                 <AlertTriangle className="w-4 h-4 text-amber-700" strokeWidth={2.5} />
               </div>
               <div>
-                <div className="font-semibold text-sm text-amber-900 mb-0.5">Wrong Network Detected</div>
-                <div className="text-xs text-amber-700">{`Switch to the ${networkName} network`} to auto-fill address</div>
+                <div className="font-semibold text-sm text-amber-900 mb-0.5">
+                  Wrong Network Detected
+                </div>
+                <div className="text-xs text-amber-700">
+                  {`Switch to the ${networkName} network`} to auto-fill address
+                </div>
               </div>
             </div>
-            <button 
-              type="button" 
-              className="px-4 py-2 text-xs font-semibold rounded-lg bg-white border-2 border-amber-400 text-amber-900 hover:bg-amber-50 shadow-xs" 
+            <button
+              type="button"
+              className="px-4 py-2 text-xs font-semibold rounded-lg bg-white border-2 border-amber-400 text-amber-900 hover:bg-amber-50 shadow-xs"
               onClick={wallet.switchNetwork}
             >
               Switch Network
@@ -101,23 +117,35 @@ export default function AddressFieldWithWallet({ mode, label, className, allowMa
                 <div className="flex items-start justify-between mb-2">
                   <div>
                     <div className="font-semibold text-sm text-blue-900 mb-1">Wallet Connected</div>
-                    <div className="text-xs text-blue-700">Funds will be sent to your connected wallet</div>
+                    <div className="text-xs text-blue-700">
+                      Funds will be sent to your connected wallet
+                    </div>
                   </div>
-                  <button 
-                    type="button" 
-                    className="px-4 py-2 text-xs font-semibold rounded-lg border-2 border-blue-300 bg-white text-blue-700 hover:bg-blue-50 shadow-xs whitespace-nowrap flex items-center gap-1.5 ml-3" 
+                  <button
+                    type="button"
+                    className="px-4 py-2 text-xs font-semibold rounded-lg border-2 border-blue-300 bg-white text-blue-700 hover:bg-blue-50 shadow-xs whitespace-nowrap flex items-center gap-1.5 ml-3"
                     onClick={handleCopyAddress}
                     aria-label="Copy address to clipboard"
                   >
-                    {copied ? (<><CheckCircle2 className="w-3 h-3" /> Copied</>) : (<><Copy className="w-3 h-3" /> Copy</>)}
+                    {copied ? (
+                      <>
+                        <CheckCircle2 className="w-3 h-3" /> Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3" /> Copy
+                      </>
+                    )}
                   </button>
                 </div>
                 <div className="flex items-center gap-3">
-                  <div className="flex-1 bg-white border border-blue-200 rounded-lg px-3 py-2 font-mono text-sm text-slate-900 shadow-xs">{maskAddress(walletAddress)}</div>
+                  <div className="flex-1 bg-white border border-blue-200 rounded-lg px-3 py-2 font-mono text-sm text-slate-900 shadow-xs">
+                    {maskAddress(walletAddress)}
+                  </div>
                   {allowManualOverride && (
-                    <button 
-                      type="button" 
-                      className="px-4 py-2 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 shadow-xs whitespace-nowrap" 
+                    <button
+                      type="button"
+                      className="px-4 py-2 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 shadow-xs whitespace-nowrap"
                       onClick={() => onManualChange("")}
                     >
                       Use Different
@@ -138,20 +166,24 @@ export default function AddressFieldWithWallet({ mode, label, className, allowMa
               <Wallet className="w-6 h-6 text-white" strokeWidth={2} />
             </div>
             <div className="flex-1">
-              <div className="font-semibold text-base text-slate-900 mb-1">{isEvm ? 'Connect Your EVM Wallet' : 'Connect Your Bitcoin Wallet'}</div>
-              <div className="text-sm text-slate-600 mb-4">Your recipient address will be automatically filled in for maximum safety</div>
+              <div className="font-semibold text-base text-slate-900 mb-1">
+                {isEvm ? "Connect Your EVM Wallet" : "Connect Your Bitcoin Wallet"}
+              </div>
+              <div className="text-sm text-slate-600 mb-4">
+                Your recipient address will be automatically filled in for maximum safety
+              </div>
               <div className="flex gap-3">
-                <button 
-                  type="button" 
-                  className="bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-5 py-2.5 text-sm font-semibold shadow-md hover:shadow-lg transition-all" 
+                <button
+                  type="button"
+                  className="bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-5 py-2.5 text-sm font-semibold shadow-md hover:shadow-lg transition-all"
                   onClick={handleConnectWallet}
                 >
-                  {isEvm ? 'Connect Wallet' : 'Connect Xverse'}
+                  {isEvm ? "Connect Wallet" : "Connect Xverse"}
                 </button>
                 {allowManualOverride && (
-                  <button 
-                    type="button" 
-                    className="text-slate-700 bg-white border-2 border-slate-300 rounded-lg px-5 py-2.5 text-sm font-medium hover:bg-slate-50 shadow-xs" 
+                  <button
+                    type="button"
+                    className="text-slate-700 bg-white border-2 border-slate-300 rounded-lg px-5 py-2.5 text-sm font-medium hover:bg-slate-50 shadow-xs"
                     onClick={() => onManualChange("")}
                   >
                     Enter Manually Instead
@@ -176,12 +208,14 @@ export default function AddressFieldWithWallet({ mode, label, className, allowMa
                   </div>
                   <div>
                     <div className="font-medium text-sm text-slate-900">Wallet Available</div>
-                    <div className="text-xs text-slate-600">Switch back to use {maskAddress(walletAddress)}</div>
+                    <div className="text-xs text-slate-600">
+                      Switch back to use {maskAddress(walletAddress)}
+                    </div>
                   </div>
                 </div>
-                <button 
-                  type="button" 
-                  className="px-4 py-2 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 shadow-xs" 
+                <button
+                  type="button"
+                  className="px-4 py-2 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 shadow-xs"
                   onClick={() => onManualChange(null)}
                 >
                   Use Wallet
@@ -207,7 +241,9 @@ export default function AddressFieldWithWallet({ mode, label, className, allowMa
               <div className="bg-linear-to-r from-amber-100 to-amber-50 px-5 py-3 border-b-2 border-amber-400">
                 <div className="flex items-center gap-2">
                   <AlertTriangle className="w-5 h-5 text-amber-700" strokeWidth={2.5} />
-                  <span className="font-bold text-sm text-amber-900">Critical: Verify Recipient Address</span>
+                  <span className="font-bold text-sm text-amber-900">
+                    Critical: Verify Recipient Address
+                  </span>
                 </div>
               </div>
               <div className="p-5 bg-amber-50/50">
@@ -218,7 +254,10 @@ export default function AddressFieldWithWallet({ mode, label, className, allowMa
                     </div>
                     <div>
                       <div className="font-semibold mb-0.5">Irreversible Transaction</div>
-                      <div className="text-xs text-amber-800">Funds sent to incorrect addresses cannot be recovered under any circumstances</div>
+                      <div className="text-xs text-amber-800">
+                        Funds sent to incorrect addresses cannot be recovered under any
+                        circumstances
+                      </div>
                     </div>
                   </div>
                   <div className="flex items-start gap-3">
@@ -227,7 +266,9 @@ export default function AddressFieldWithWallet({ mode, label, className, allowMa
                     </div>
                     <div>
                       <div className="font-semibold mb-0.5">Verify Every Character</div>
-                      <div className="text-xs text-amber-800">Double-check the complete address before proceeding with transfer</div>
+                      <div className="text-xs text-amber-800">
+                        Double-check the complete address before proceeding with transfer
+                      </div>
                     </div>
                   </div>
                   <div className="flex items-start gap-3">
@@ -236,7 +277,10 @@ export default function AddressFieldWithWallet({ mode, label, className, allowMa
                     </div>
                     <div>
                       <div className="font-semibold mb-0.5">Recommended: Use Wallet Connection</div>
-                      <div className="text-xs text-amber-800">Connecting your wallet eliminates manual entry errors and provides additional security</div>
+                      <div className="text-xs text-amber-800">
+                        Connecting your wallet eliminates manual entry errors and provides
+                        additional security
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -250,13 +294,14 @@ export default function AddressFieldWithWallet({ mode, label, className, allowMa
               <div className="text-xs text-slate-600 mb-1">Recipient Address Preview:</div>
               <div className="font-mono text-sm text-slate-900 font-medium">
                 {maskAddress(value)}
-                <span className={`ml-2 ${usingManual ? 'text-slate-700' : 'text-blue-700'}`}>• {usingManual ? 'Manual Entry' : 'From Wallet'}</span>
+                <span className={`ml-2 ${usingManual ? "text-slate-700" : "text-blue-700"}`}>
+                  • {usingManual ? "Manual Entry" : "From Wallet"}
+                </span>
               </div>
             </div>
           )}
         </div>
       )}
-
     </div>
   );
 }

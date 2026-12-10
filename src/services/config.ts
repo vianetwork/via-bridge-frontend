@@ -1,5 +1,5 @@
-import {BitcoinNetwork} from "@/services/bitcoin/types";
-import {env} from "@/lib/env";
+import { BitcoinNetwork } from "@/services/bitcoin/types";
+import { env } from "@/lib/env";
 import { NETWORKS } from "@/lib/networks";
 
 export const BRIDGE_CONFIG = {

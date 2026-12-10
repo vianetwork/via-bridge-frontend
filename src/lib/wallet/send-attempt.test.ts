@@ -12,7 +12,12 @@ import { isCancelled } from "@/utils/errors";
 const VIA_CHAIN_ID = 25223;
 const OTHER_CHAIN_ID = 11155111;
 const RECIPIENT = "tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx";
-const FEE = { gas_limit: "0x30d40", gas_per_pubdata_limit: "0xc350", max_fee_per_gas: "0x5f5e100", max_priority_fee_per_gas: "0x5f5e100" };
+const FEE = {
+  gas_limit: "0x30d40",
+  gas_per_pubdata_limit: "0xc350",
+  max_fee_per_gas: "0x5f5e100",
+  max_priority_fee_per_gas: "0x5f5e100",
+};
 
 const chain = (id: number) =>
   defineChain({
@@ -30,7 +35,10 @@ class FakeWallet {
   failReads = false;
   private wallets: ethers.HDNodeWallet[];
 
-  constructor(readonly name: string, wallets: ethers.HDNodeWallet[]) {
+  constructor(
+    readonly name: string,
+    wallets: ethers.HDNodeWallet[],
+  ) {
     this.wallets = [...wallets];
   }
   get accounts() {
@@ -43,7 +51,8 @@ class FakeWallet {
   removeListener() {}
   request = async ({ method, params }: { method: string; params?: unknown }): Promise<unknown> => {
     this.requests.push(method);
-    if (this.failReads && (method === "eth_accounts" || method === "eth_chainId")) throw new Error("wallet locked");
+    if (this.failReads && (method === "eth_accounts" || method === "eth_chainId"))
+      throw new Error("wallet locked");
     switch (method) {
       case "eth_chainId":
         return ethers.toQuantity(this.chainId);
@@ -55,7 +64,9 @@ class FakeWallet {
       case "eth_signTypedData_v4": {
         const [address, json] = params as [string, string];
         const typed = JSON.parse(json);
-        const wallet = this.wallets.find((candidate) => candidate.address.toLowerCase() === address.toLowerCase());
+        const wallet = this.wallets.find(
+          (candidate) => candidate.address.toLowerCase() === address.toLowerCase(),
+        );
         if (!wallet) throw Object.assign(new Error("unauthorized"), { code: 4100 });
         const messageTypes = { ...typed.types };
         delete messageTypes.EIP712Domain;
@@ -71,7 +82,9 @@ class FakeWallet {
     }
   };
   get prompts() {
-    return this.requests.filter((method) => method === "eth_signTypedData_v4" || method === "eth_sendTransaction").length;
+    return this.requests.filter(
+      (method) => method === "eth_signTypedData_v4" || method === "eth_sendTransaction",
+    ).length;
   }
 }
 
@@ -92,7 +105,11 @@ class FakeViaRpc {
       this.answerOnce = undefined;
       return { statusMessage: "", body: null, ...answer };
     }
-    const results = calls.map((call) => ({ jsonrpc: "2.0", id: call.id, result: this.answer(call) }));
+    const results = calls.map((call) => ({
+      jsonrpc: "2.0",
+      id: call.id,
+      result: this.answer(call),
+    }));
     return {
       statusCode: 200,
       statusMessage: "OK",
@@ -136,7 +153,10 @@ async function setup() {
     storage: null,
   });
   const connectorFor = (target: FakeWallet) =>
-    injected({ target: { id: target.name, name: target.name, provider: target as never }, shimDisconnect: false });
+    injected({
+      target: { id: target.name, name: target.name, provider: target as never },
+      shimDisconnect: false,
+    });
   await connect(config, { connector: connectorFor(sameAccountElsewhere) });
   await connect(config, { connector: connectorFor(wallet) });
   const connections = [...config.state.connections.values()];
@@ -144,7 +164,12 @@ async function setup() {
   const onPrompt = vi.fn();
   const shown = getConnection(config);
   const reviewed = { address: shown.address!, connectorUid: shown.connector!.uid };
-  const attempt = await createSendAttempt({ config, chainId: VIA_CHAIN_ID, signal: cancel.signal, reviewed });
+  const attempt = await createSendAttempt({
+    config,
+    chainId: VIA_CHAIN_ID,
+    signal: cancel.signal,
+    reviewed,
+  });
   attempt.onPrompt = onPrompt;
   wallet.requests = [];
   return {
@@ -155,20 +180,41 @@ async function setup() {
     cancel,
     onPrompt,
     accountB: b.address,
-    otherConnector: connections.find((connection) => connection.connector.name === sameAccountElsewhere.name)!.connector,
+    otherConnector: connections.find(
+      (connection) => connection.connector.name === sameAccountElsewhere.name,
+    )!.connector,
   };
 }
 type Context = Awaited<ReturnType<typeof setup>>;
 
 const sendTransaction = (context: Context) =>
-  context.attempt.wallet.request({ method: "eth_sendTransaction", params: [{ from: context.attempt.address }] });
+  context.attempt.wallet.request({
+    method: "eth_sendTransaction",
+    params: [{ from: context.attempt.address }],
+  });
 
 /** Every way wallet stops being reviewed one, each as smallest change that causes it. */
 const CHANGES: [name: string, change: (context: Context) => unknown, expected: unknown][] = [
-  ["the wallet switches to another account that is also authorised", (c) => c.wallet.select(c.accountB), new WalletChangedError("account")],
-  ["the wallet switches to another network", (c) => void (c.wallet.chainId = OTHER_CHAIN_ID), new WalletChangedError("network")],
-  ["another wallet with the same account is selected in the app", (c) => switchConnection(c.config, { connector: c.otherConnector }), new WalletChangedError("connection")],
-  ["the wallet is disconnected in the app", (c) => disconnect(c.config, { connector: c.attempt.connector }), new WalletChangedError("connection")],
+  [
+    "the wallet switches to another account that is also authorised",
+    (c) => c.wallet.select(c.accountB),
+    new WalletChangedError("account"),
+  ],
+  [
+    "the wallet switches to another network",
+    (c) => void (c.wallet.chainId = OTHER_CHAIN_ID),
+    new WalletChangedError("network"),
+  ],
+  [
+    "another wallet with the same account is selected in the app",
+    (c) => switchConnection(c.config, { connector: c.otherConnector }),
+    new WalletChangedError("connection"),
+  ],
+  [
+    "the wallet is disconnected in the app",
+    (c) => disconnect(c.config, { connector: c.attempt.connector }),
+    new WalletChangedError("connection"),
+  ],
   [
     "the same wallet is disconnected and connected again",
     async (c) => {
@@ -178,7 +224,11 @@ const CHANGES: [name: string, change: (context: Context) => unknown, expected: u
     },
     new WalletChangedError("connection"),
   ],
-  ["the wallet stops answering", (c) => void (c.wallet.failReads = true), new WalletChangedError("connection")],
+  [
+    "the wallet stops answering",
+    (c) => void (c.wallet.failReads = true),
+    new WalletChangedError("connection"),
+  ],
   ["the person cancels", (c) => c.cancel.abort(), expect.objectContaining({ name: "AbortError" })],
 ];
 
@@ -192,7 +242,12 @@ afterEach(() => {
 
 describe("starting an attempt", () => {
   const start = (context: Context, chainId = VIA_CHAIN_ID) =>
-    createSendAttempt({ config: context.config, chainId, signal: context.cancel.signal, reviewed: context.reviewed });
+    createSendAttempt({
+      config: context.config,
+      chainId,
+      signal: context.cancel.signal,
+      reviewed: context.reviewed,
+    });
 
   it("refuses when another wallet was selected after the person submitted", async () => {
     const context = await setup();
@@ -219,7 +274,9 @@ describe("starting an attempt", () => {
       return lookup();
     };
     const attempt = await start(context);
-    await expect(attempt.wallet.request({ method: "eth_sendTransaction" })).rejects.toEqual(new WalletChangedError("connection"));
+    await expect(attempt.wallet.request({ method: "eth_sendTransaction" })).rejects.toEqual(
+      new WalletChangedError("connection"),
+    );
     expect(context.wallet.prompts).toBe(0);
   });
 });
@@ -228,7 +285,11 @@ describe("a request that makes the wallet sign or send", () => {
   it("reaches the wallet when nothing changed, and reports the prompt in the same turn", async () => {
     const context = await setup();
     const forwarded = vi.spyOn(context.wallet, "request");
-    context.onPrompt.mockImplementation(() => expect(forwarded).not.toHaveBeenCalledWith(expect.objectContaining({ method: "eth_sendTransaction" })));
+    context.onPrompt.mockImplementation(() =>
+      expect(forwarded).not.toHaveBeenCalledWith(
+        expect.objectContaining({ method: "eth_sendTransaction" }),
+      ),
+    );
     await expect(sendTransaction(context)).resolves.toMatch(/^0x/);
     expect(context.onPrompt).toHaveBeenCalledTimes(1);
     expect(context.wallet.prompts).toBe(1);
@@ -263,13 +324,17 @@ describe("a request that makes the wallet sign or send", () => {
   it("checks a method it does not know instead of passing it through", async () => {
     const context = await setup();
     context.wallet.select(context.accountB);
-    await expect(context.attempt.wallet.request({ method: "wallet_futureSend" })).rejects.toBeInstanceOf(WalletChangedError);
+    await expect(
+      context.attempt.wallet.request({ method: "wallet_futureSend" }),
+    ).rejects.toBeInstanceOf(WalletChangedError);
     expect(context.wallet.requests).not.toContain("wallet_futureSend");
   });
 
   it("lets plain reads through without a prompt", async () => {
     const context = await setup();
-    await expect(context.attempt.wallet.request({ method: "eth_chainId" })).resolves.toBe(ethers.toQuantity(VIA_CHAIN_ID));
+    await expect(context.attempt.wallet.request({ method: "eth_chainId" })).resolves.toBe(
+      ethers.toQuantity(VIA_CHAIN_ID),
+    );
     expect(context.onPrompt).not.toHaveBeenCalled();
   });
 });
@@ -341,7 +406,9 @@ describe("a Via Withdrawal: signature in the wallet, broadcast on the Via RPC", 
     const context = await setup();
     const rpc = new FakeViaRpc();
     context.wallet.whilePromptOpen = () => {
-      throw typeof code === "string" ? new DOMException("transport aborted", code) : Object.assign(new Error("wallet said no"), { code });
+      throw typeof code === "string"
+        ? new DOMException("transport aborted", code)
+        : Object.assign(new Error("wallet said no"), { code });
     };
     const error = await withdraw(context, rpc).catch((caught: unknown) => caught);
     expect(isCancelled(error)).toBe(cancelled);

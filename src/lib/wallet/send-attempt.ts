@@ -20,13 +20,29 @@ export class WalletChangedError extends Error {
 
 // Requests that only read. Every other request is treated as one that makes wallet sign or send.
 const READS = new Set([
-  "eth_accounts", "eth_blockNumber", "eth_call", "eth_chainId", "eth_estimateGas", "eth_feeHistory", "eth_gasPrice",
-  "eth_getBalance", "eth_getBlockByNumber", "eth_getCode", "eth_getTransactionByHash", "eth_getTransactionCount",
-  "eth_getTransactionReceipt", "eth_maxPriorityFeePerGas",
+  "eth_accounts",
+  "eth_blockNumber",
+  "eth_call",
+  "eth_chainId",
+  "eth_estimateGas",
+  "eth_feeHistory",
+  "eth_gasPrice",
+  "eth_getBalance",
+  "eth_getBlockByNumber",
+  "eth_getCode",
+  "eth_getTransactionByHash",
+  "eth_getTransactionCount",
+  "eth_getTransactionReceipt",
+  "eth_maxPriorityFeePerGas",
 ]);
 
 function hasRequest(provider: unknown): provider is { request: WalletRequest } {
-  return typeof provider === "object" && provider !== null && "request" in provider && typeof provider.request === "function";
+  return (
+    typeof provider === "object" &&
+    provider !== null &&
+    "request" in provider &&
+    typeof provider.request === "function"
+  );
 }
 
 /** What identifies wallet transfer was reviewed with. Read it with `useConnection` when person submits. */
@@ -42,7 +58,12 @@ export type SendAttempt = Awaited<ReturnType<typeof createSendAttempt>>;
  * Disconnect or reconnect ends attempt, also when same wallet and account come back.
  * Every request that signs or sends, and separate broadcast of Via Withdrawal, is checked against it first.
  */
-export async function createSendAttempt({ config, chainId, signal, reviewed }: {
+export async function createSendAttempt({
+  config,
+  chainId,
+  signal,
+  reviewed,
+}: {
   config: Config;
   chainId: number;
   signal: AbortSignal;
@@ -107,7 +128,8 @@ export async function createSendAttempt({ config, chainId, signal, reviewed }: {
       attempt.assertAppState();
       // First account is selected one.
       // Authorised is not enough: wallet that moved from account 1 to account 2 signs for account 1.
-      if (!accounts[0] || !isAddressEqual(accounts[0], address)) stop(new WalletChangedError("account"));
+      if (!accounts[0] || !isAddressEqual(accounts[0], address))
+        stop(new WalletChangedError("account"));
       if (walletChainId !== chainId) stop(new WalletChangedError("network"));
     },
 

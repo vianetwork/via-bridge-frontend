@@ -40,7 +40,14 @@ interface SourceWalletBannerProps {
  * />
  * ```
  */
-export function SourceWalletBanner({walletType, isConnected, isCorrectNetwork, targetNetworkLabel, onConnect, onSwitchNetwork}: SourceWalletBannerProps) {
+export function SourceWalletBanner({
+  walletType,
+  isConnected,
+  isCorrectNetwork,
+  targetNetworkLabel,
+  onConnect,
+  onSwitchNetwork,
+}: SourceWalletBannerProps) {
   // Don't render if the wallet is ready
   if (isConnected && isCorrectNetwork) return null;
 
@@ -60,9 +67,7 @@ export function SourceWalletBanner({walletType, isConnected, isCorrectNetwork, t
               <div className="font-semibold text-sm text-slate-900 mb-0.5">
                 {walletLabel} Wallet Required
               </div>
-              <div className="text-xs text-slate-600">
-                Connect your {walletLabel} wallet
-              </div>
+              <div className="text-xs text-slate-600">Connect your {walletLabel} wallet</div>
             </div>
           </div>
           <button
@@ -89,9 +94,7 @@ export function SourceWalletBanner({walletType, isConnected, isCorrectNetwork, t
             <div className="font-semibold text-sm text-amber-900 mb-0.5">
               Wrong Network Detected
             </div>
-            <div className="text-xs text-amber-700">
-              Switch to {targetNetworkLabel} to continue
-            </div>
+            <div className="text-xs text-amber-700">Switch to {targetNetworkLabel} to continue</div>
           </div>
         </div>
         <button

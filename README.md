@@ -5,6 +5,7 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 ## Overview
 
 This application allows users to:
+
 - Perform deposits from Bitcoin to VIA network:
   - Connect with Xverse wallet,
   - Initiate, sign and broadcast a deposit transaction on Bitcoin network, that will include 3 outputs:
@@ -27,11 +28,13 @@ This application allows users to:
 ### Environment Setup
 
 1. Copy the environment template:
+
 ```bash
 cp example.env .env.local
 ```
 
 2. Set the required variables. The build fails without them:
+
 ```bash
 # Set network: testnet4, or regtest for local development
 NEXT_PUBLIC_NETWORK=testnet4
@@ -45,13 +48,13 @@ To use the VIA Bridge, you need to add the VIA network to your MetaMask wallet:
 
 #### VIA Alpha Testnet (Development)
 
-| Parameter | Value |
-|-----------|-------|
-| **Network Name** | VIA Alpha Testnet |
-| **Chain ID** | 25223 |
-| **RPC URL** | https://rpc.testnet.vianetwork.xyz |
-| **Base Token** | BTC |
-| **Decimals** | 18 |
+| Parameter          | Value                                   |
+| ------------------ | --------------------------------------- |
+| **Network Name**   | VIA Alpha Testnet                       |
+| **Chain ID**       | 25223                                   |
+| **RPC URL**        | https://rpc.testnet.vianetwork.xyz      |
+| **Base Token**     | BTC                                     |
+| **Decimals**       | 18                                      |
 | **Block Explorer** | https://explorer.testnet.vianetwork.xyz |
 
 #### How to Add Network to MetaMask
@@ -65,11 +68,13 @@ To use the VIA Bridge, you need to add the VIA network to your MetaMask wallet:
 ### Development
 
 Run the development server with Turbopack:
+
 ```bash
 npm run dev
 ```
 
 Or run without Turbopack if you encounter issues:
+
 ```bash
 npm run dev:no-turbo
 ```
@@ -108,6 +113,7 @@ npm run preview  # builds, then serves out/ locally with wrangler
 ## Deployment
 
 See [DEPLOYMENT.md](./DEPLOYMENT.md) for detailed deployment instructions including:
+
 - Environment configuration
 - Cloudflare Workers Static Assets
 - Security considerations

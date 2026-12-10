@@ -14,12 +14,20 @@ type Transfer = ReturnType<typeof useTransfer<{ amount: string }, string>>;
 let root: Root | undefined;
 let transfer: Transfer;
 
-function Probe({ run, onRender }: { run: (variables: { amount: string }, transfer: TransferRun) => Promise<string>; onRender: (transfer: Transfer) => void }) {
+function Probe({
+  run,
+  onRender,
+}: {
+  run: (variables: { amount: string }, transfer: TransferRun) => Promise<string>;
+  onRender: (transfer: Transfer) => void;
+}) {
   onRender(useTransfer(run));
   return null;
 }
 
-async function mount(run: (variables: { amount: string }, transfer: TransferRun) => Promise<string>) {
+async function mount(
+  run: (variables: { amount: string }, transfer: TransferRun) => Promise<string>,
+) {
   root = createRoot(document.body.appendChild(document.createElement("div")));
   await act(async () =>
     root?.render(
@@ -72,7 +80,9 @@ describe("useTransfer", () => {
     await submit("1");
     await shows(() => expect([transfer.step, transfer.canCancel]).toEqual(["Preparing", true]));
     await flow.report("SigningTransfer");
-    await shows(() => expect([transfer.step, transfer.canCancel]).toEqual(["SigningTransfer", false]));
+    await shows(() =>
+      expect([transfer.step, transfer.canCancel]).toEqual(["SigningTransfer", false]),
+    );
     await flow.report("Broadcasting");
     await shows(() => expect(transfer.canCancel).toBe(false));
     await flow.finish("0xhash");
@@ -140,7 +150,13 @@ describe("useTransfer", () => {
     await mount(flow.run);
     await submit("1");
     await settled(() => transfer.cancel());
-    await shows(() => expect([transfer.isPending, transfer.error, transfer.errorMessage]).toEqual([false, null, null]));
+    await shows(() =>
+      expect([transfer.isPending, transfer.error, transfer.errorMessage]).toEqual([
+        false,
+        null,
+        null,
+      ]),
+    );
   });
 
   it("ends as cancelled, not as failed, when a read fails after Cancel", async () => {
@@ -168,6 +184,12 @@ describe("useTransfer", () => {
     await flow.fail(new Error("The transaction failed on the network."));
     await shows(() => expect(transfer.errorMessage).toBe("The transaction failed on the network."));
     await submit("2");
-    await shows(() => expect([transfer.step, transfer.errorMessage, transfer.submitted]).toEqual(["Preparing", null, { amount: "2" }]));
+    await shows(() =>
+      expect([transfer.step, transfer.errorMessage, transfer.submitted]).toEqual([
+        "Preparing",
+        null,
+        { amount: "2" },
+      ]),
+    );
   });
 });

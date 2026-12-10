@@ -6,20 +6,36 @@ import { readBitcoinAccount } from "@/services/bitcoin/xverse";
 import { executeBitcoinDeposit } from "./deposit";
 
 const { broadcast, getUTXOs } = vi.hoisted(() => ({ broadcast: vi.fn(), getUTXOs: vi.fn() }));
-vi.mock("@/services/config", () => ({ BRIDGE_CONFIG: { defaultNetwork: "testnet4", maxFeeRate: 5, addresses: { testnet4: "tb1qbridge" } } }));
+vi.mock("@/services/config", () => ({
+  BRIDGE_CONFIG: {
+    defaultNetwork: "testnet4",
+    maxFeeRate: 5,
+    addresses: { testnet4: "tb1qbridge" },
+  },
+}));
 vi.mock("@/services/bitcoin/utxo", () => ({ getUTXOs }));
-vi.mock("@/services/bitcoin/esplora", () => ({ fetchDepositFeeRate: async () => 1n, broadcastTransaction: broadcast }));
+vi.mock("@/services/bitcoin/esplora", () => ({
+  fetchDepositFeeRate: async () => 1n,
+  broadcastTransaction: broadcast,
+}));
 vi.mock("@/services/bitcoin/transaction", () => ({
   buildDepositTransaction: () => ({ tx: {}, psbtBase64: "cHNidP8=", inputCount: 1, fee: 1n }),
   finalizeSignedDeposit: () => ({ rawTx: "00", txId: TXID }),
 }));
 
 const TXID = "ab".repeat(32);
-const ACCOUNT = { address: "tb1qreviewed", publicKey: "02ab", network: BitcoinNetworkType.Testnet4 };
+const ACCOUNT = {
+  address: "tb1qreviewed",
+  publicKey: "02ab",
+  network: BitcoinNetworkType.Testnet4,
+};
 const answer = (address: string) => ({
   jsonrpc: "2.0",
   id: "1",
-  result: { addresses: [{ address, publicKey: "02ab", purpose: "payment" }], network: { bitcoin: { name: "Testnet4" } } },
+  result: {
+    addresses: [{ address, publicKey: "02ab", purpose: "payment" }],
+    network: { bitcoin: { name: "Testnet4" } },
+  },
 });
 
 /** Xverse as page sees it: account reads in order, signing prompt, and its events. */
@@ -29,8 +45,10 @@ class FakeXverse {
   onPrompt = () => {};
   prompted = false;
   request = async (method: string) => {
-    if (method === "getInfo") return { jsonrpc: "2.0", id: "1", result: { version: "1.9.0", methods: [], supports: [] } };
-    if (method === "wallet_getAccount") return (this.reads.shift() ?? (async () => answer(ACCOUNT.address)))();
+    if (method === "getInfo")
+      return { jsonrpc: "2.0", id: "1", result: { version: "1.9.0", methods: [], supports: [] } };
+    if (method === "wallet_getAccount")
+      return (this.reads.shift() ?? (async () => answer(ACCOUNT.address)))();
     if (method === "signPsbt") {
       this.prompted = true;
       this.onPrompt();
@@ -47,7 +65,14 @@ class FakeXverse {
 let xverse: FakeXverse;
 const onSent = vi.fn();
 const deposit = (signal = new AbortController().signal) =>
-  executeBitcoinDeposit({ account: ACCOUNT, recipient: `0x${"11".repeat(20)}`, sats: 10_000n, signal, report: () => undefined, onSent });
+  executeBitcoinDeposit({
+    account: ACCOUNT,
+    recipient: `0x${"11".repeat(20)}`,
+    sats: 10_000n,
+    signal,
+    report: () => undefined,
+    onSent,
+  });
 
 beforeEach(() => {
   xverse = new FakeXverse();
@@ -88,7 +113,10 @@ describe("executeBitcoinDeposit", () => {
   it("broadcasts nothing when Xverse does not answer the read after signing within the limit", async () => {
     const limit = new AbortController();
     vi.spyOn(AbortSignal, "timeout").mockImplementation(() => limit.signal);
-    xverse.reads = [async () => answer(ACCOUNT.address), () => new Promise(() => limit.abort(new DOMException("timed out", "TimeoutError")))];
+    xverse.reads = [
+      async () => answer(ACCOUNT.address),
+      () => new Promise(() => limit.abort(new DOMException("timed out", "TimeoutError"))),
+    ];
     await expect(deposit()).rejects.toThrow("Xverse did not answer");
     expect(broadcast).not.toHaveBeenCalled();
   });
@@ -105,7 +133,9 @@ describe("readBitcoinAccount", () => {
   it("lets go of the caller's signal once the limit passes, also when Xverse never answers", async () => {
     const limit = new AbortController();
     vi.spyOn(AbortSignal, "timeout").mockImplementation(() => limit.signal);
-    xverse.reads = [() => new Promise(() => limit.abort(new DOMException("timed out", "TimeoutError")))];
+    xverse.reads = [
+      () => new Promise(() => limit.abort(new DOMException("timed out", "TimeoutError"))),
+    ];
     const caller = new AbortController();
     const removed = vi.spyOn(caller.signal, "removeEventListener");
     await expect(readBitcoinAccount(caller.signal)).rejects.toThrow("Xverse did not answer");

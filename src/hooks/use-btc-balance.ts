@@ -19,7 +19,11 @@ export function useBtcBalance(source: "bitcoin" | "evm", address: string | undef
     queryKey: ["bitcoin-balance", network, address],
     queryFn:
       source === "bitcoin" && address
-        ? async ({ signal }) => (await getUTXOs(address, network, signal)).reduce((sum, utxo) => sum + BigInt(utxo.value), 0n)
+        ? async ({ signal }) =>
+            (await getUTXOs(address, network, signal)).reduce(
+              (sum, utxo) => sum + BigInt(utxo.value),
+              0n,
+            )
         : skipToken,
   });
   const via = useEvmBalance({

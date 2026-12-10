@@ -2,7 +2,7 @@ import type { Network } from "@/lib/networks";
 
 /**
  * Represents a bridgeable asset (native currency or token)
- * 
+ *
  * Note: We use "token" as a general term for any transferable asset, including native cryptocurrencies like BTC and ETH
  *
  * @example
@@ -14,7 +14,7 @@ import type { Network } from "@/lib/networks";
  *   decimals: 8,
  *   icon: '/icons/bitcoin.svg',
  * };
- * 
+ *
  * // ERC-20 token (USDC)
  * const usdc: TokenInfo = {
  *   symbol: 'USDC',
@@ -38,7 +38,7 @@ export type TokenInfo = {
   /** Icon path or identifier (e.g., '/icons/bitcoin.svg', 'bitcoin') */
   icon?: string;
 
-  /** 
+  /**
    * ERC-20 contract address (undefined for native assets)
    * @example '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48' (USDC on Ethereum)
    */
@@ -68,19 +68,19 @@ export type BridgeRoute = {
   /** Whether this route is currently active and available to users */
   enabled: boolean;
 
-  /** 
+  /**
    * Minimum amount in token's display units (e.g., '0.00002' for BTC, '10' for USDC)
    * Uses string to avoid floating-point precision issues
    */
   minAmount?: string;
 
-  /** 
+  /**
    * Maximum amount in token's display units (e.g., '10.0' for BTC, '100000' for USDC)
    * Uses string to avoid floating-point precision issues
    */
   maxAmount?: string;
 
-  /** 
+  /**
    * Estimated completion time (e.g., '15-30 minutes', '5-10 minutes')
    * Based on network confirmation times and bridge processing
    */

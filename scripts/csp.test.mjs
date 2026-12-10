@@ -16,11 +16,17 @@ describe("inlineScriptHashes", () => {
 // Differs: only exact paths and "/*" match, repeated header becomes list entry instead of appended value:
 // https://github.com/cloudflare/workers-sdk/blob/4e2992a00ebaf2e3eff394de3449de7e79c9df37/packages/workers-shared/asset-worker/src/utils/headers.ts#L94-L110
 function workersResponseHeaders(headersText, path) {
-  const rules = headersText.trim().split("\n\n").map((block) => block.split("\n").map((line) => line.trim()));
+  const rules = headersText
+    .trim()
+    .split("\n\n")
+    .map((block) => block.split("\n").map((line) => line.trim()));
   const response = {};
-  for (const [rulePath, ...lines] of rules.sort(([left], [right]) => Buffer.compare(Buffer.from(left), Buffer.from(right)))) {
+  for (const [rulePath, ...lines] of rules.sort(([left], [right]) =>
+    Buffer.compare(Buffer.from(left), Buffer.from(right)),
+  )) {
     if (rulePath !== path && rulePath !== "/*") continue;
-    for (const line of lines.filter((entry) => entry.startsWith("! "))) delete response[line.slice(2).toLowerCase()];
+    for (const line of lines.filter((entry) => entry.startsWith("! ")))
+      delete response[line.slice(2).toLowerCase()];
     for (const line of lines.filter((entry) => !entry.startsWith("! "))) {
       const name = line.slice(0, line.indexOf(":")).toLowerCase();
       (response[name] ??= []).push(line.slice(line.indexOf(":") + 2));
@@ -31,12 +37,23 @@ function workersResponseHeaders(headersText, path) {
 
 describe("headersFile", () => {
   const scripts = { "/*": "notFound()", "/": "home()", "/a": "a()", "/a/b": "nested()" };
-  const html = Object.fromEntries(Object.entries(scripts).map(([route, script]) => [route, `<script>${script}</script>`]));
+  const html = Object.fromEntries(
+    Object.entries(scripts).map(([route, script]) => [route, `<script>${script}</script>`]),
+  );
   // Page rules first: Workers ignores order of rules in file.
-  const text = headersFile({ "/a/b": html["/a/b"], "/a": html["/a"], "/": html["/"], "/*": html["/*"] }, origins);
-  const policies = (path) => workersResponseHeaders(text, path)["content-security-policy-report-only"];
+  const text = headersFile(
+    { "/a/b": html["/a/b"], "/a": html["/a"], "/": html["/"], "/*": html["/*"] },
+    origins,
+  );
+  const policies = (path) =>
+    workersResponseHeaders(text, path)["content-security-policy-report-only"];
 
-  it.each([["/", "/"], ["/a", "/a"], ["/a/b", "/a/b"], ["/unknown/path", "/*"]])(
+  it.each([
+    ["/", "/"],
+    ["/a", "/a"],
+    ["/a/b", "/a/b"],
+    ["/unknown/path", "/*"],
+  ])(
     "answers %s with exactly one policy, holding the hash of the page served there",
     (path, served) => {
       expect(policies(path)).toHaveLength(1);
@@ -68,14 +85,21 @@ describe("externalOrigins", () => {
     process.env.NEXT_PUBLIC_API_URL = "https://api.bridge.example.org/v1";
     const { connect } = await externalOrigins();
     expect(connect).not.toContain("http://0.0.0.0:3050");
-    expect(connect).toEqual(expect.arrayContaining([
-      "https://rpc.testnet.vianetwork.xyz", "https://api.bridge.example.org", "https://mempool.space", "wss://relay.walletconnect.org",
-    ]));
+    expect(connect).toEqual(
+      expect.arrayContaining([
+        "https://rpc.testnet.vianetwork.xyz",
+        "https://api.bridge.example.org",
+        "https://mempool.space",
+        "wss://relay.walletconnect.org",
+      ]),
+    );
   });
 
   it("adds the local Via RPC on regtest, next to the chains wagmi always uses", async () => {
     process.env.NEXT_PUBLIC_NETWORK = "regtest";
     const { connect } = await externalOrigins();
-    expect(connect).toEqual(expect.arrayContaining(["http://0.0.0.0:3050", "https://rpc.testnet.vianetwork.xyz"]));
+    expect(connect).toEqual(
+      expect.arrayContaining(["http://0.0.0.0:3050", "https://rpc.testnet.vianetwork.xyz"]),
+    );
   });
 });

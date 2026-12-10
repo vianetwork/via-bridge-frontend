@@ -1,4 +1,10 @@
-import { BrowserProvider, FetchRequest, JsonRpcSigner, toUtf8String, type FetchGetUrlFunc } from "ethers";
+import {
+  BrowserProvider,
+  FetchRequest,
+  JsonRpcSigner,
+  toUtf8String,
+  type FetchGetUrlFunc,
+} from "ethers";
 import { custom } from "viem";
 import { Provider, Signer, types } from "via-ethers";
 import type { SendAttempt } from "@/lib/wallet/send-attempt";
@@ -8,14 +14,16 @@ import type { TransferStep } from "./types";
 
 const SATS_TO_VIA_UNITS = 10n ** BigInt(L2_BTC_DECIMALS - L1_BTC_DECIMALS);
 
-const isBroadcast = (body: Uint8Array | null) => body !== null && toUtf8String(body).includes('"eth_sendRawTransaction"');
+const isBroadcast = (body: Uint8Array | null) =>
+  body !== null && toUtf8String(body).includes('"eth_sendRawTransaction"');
 
 /** Signed transaction inside JSON-RPC body, single call or batch. */
 function broadcastOf(body: Uint8Array | null): string | undefined {
   if (!body) return undefined;
   const calls: unknown = JSON.parse(toUtf8String(body));
   for (const call of Array.isArray(calls) ? calls : [calls]) {
-    if (call?.method === "eth_sendRawTransaction" && typeof call.params?.[0] === "string") return call.params[0];
+    if (call?.method === "eth_sendRawTransaction" && typeof call.params?.[0] === "string")
+      return call.params[0];
   }
   return undefined;
 }
@@ -24,7 +32,12 @@ function broadcastOf(body: Uint8Array | null): string | undefined {
  * Via RPC connection whose broadcasts pass attempt's check, including each retry.
  * Redirect is refused: ethers follows one with request that has lost these hooks.
  */
-function viaRpc(attempt: SendAttempt, url: string, send: FetchGetUrlFunc, onBroadcast: (rawTransaction: string) => void): FetchRequest {
+function viaRpc(
+  attempt: SendAttempt,
+  url: string,
+  send: FetchGetUrlFunc,
+  onBroadcast: (rawTransaction: string) => void,
+): FetchRequest {
   const request = new FetchRequest(url);
   request.preflightFunc = async (pending) => {
     if (isBroadcast(pending.body)) attempt.assertUnchanged(await attempt.readWallet());
@@ -37,7 +50,8 @@ function viaRpc(attempt: SendAttempt, url: string, send: FetchGetUrlFunc, onBroa
       if (raw) onBroadcast(raw);
     }
     const response = await send(pending, cancel);
-    if (response.statusCode >= 300 && response.statusCode < 400) throw new Error("The Via RPC answered with a redirect");
+    if (response.statusCode >= 300 && response.statusCode < 400)
+      throw new Error("The Via RPC answered with a redirect");
     return response;
   };
   return request;
@@ -48,7 +62,16 @@ function viaRpc(attempt: SendAttempt, url: string, send: FetchGetUrlFunc, onBroa
  * Both go through attempt: signature request through its wallet, broadcast through its RPC connection.
  * Wallet signs typed data, then via-ethers broadcasts signed transaction on Via RPC, which wallet never sees.
  */
-export async function executeViaWithdrawal({ attempt, chainId, rpcUrl, sats, recipient, report, onSent, send = FetchRequest.createGetUrlFunc({ redirect: "error" }) }: {
+export async function executeViaWithdrawal({
+  attempt,
+  chainId,
+  rpcUrl,
+  sats,
+  recipient,
+  report,
+  onSent,
+  send = FetchRequest.createGetUrlFunc({ redirect: "error" }),
+}: {
   attempt: SendAttempt;
   report: (step: TransferStep) => void;
   chainId: number;
@@ -89,13 +112,16 @@ export async function executeViaWithdrawal({ attempt, chainId, rpcUrl, sats, rec
     chainId,
   );
   // via-ethers types its first argument as signer on Via provider. Its third argument is provider it uses.
-  const walletSigner = new JsonRpcSigner(wallet, attempt.address) as unknown as Parameters<typeof Signer.from>[0];
+  const walletSigner = new JsonRpcSigner(wallet, attempt.address) as unknown as Parameters<
+    typeof Signer.from
+  >[0];
   const signer = Signer.from(walletSigner, chainId, via);
   const amount = sats * SATS_TO_VIA_UNITS;
   try {
     // Early check reports changed wallet as WalletChangedError. Without it ethers reports network or unknown error.
     attempt.assertUnchanged(await attempt.readWallet());
-    if ((await via.getBalance(attempt.address)) < amount) throw new Error("Not enough balance for this withdrawal");
+    if ((await via.getBalance(attempt.address)) < amount)
+      throw new Error("Not enough balance for this withdrawal");
     const transaction = await signer.withdraw({ to: recipient, amount });
     return { txHash: transaction.hash };
   } catch (error) {

@@ -6,14 +6,23 @@ const LOCKED = "Your Ledger is locked. Unlock it, open the app, and try again.";
 // MetaMask's answer when Ledger slept during Withdrawal, as wallet sent it.
 const walletError = {
   code: -32603,
-  message: "Keyring Controller signTypedMessage: Error: Ledger: Device is locked. Unlock it to continue",
+  message:
+    "Keyring Controller signTypedMessage: Error: Ledger: Device is locked. Unlock it to continue",
 };
-const payload = { id: 9, jsonrpc: "2.0", method: "eth_signTypedData_v4", params: ["0x0f9f99c219d501a1aac3d4d1cfed5205602075d6", "{\"data\":\"0x5515\"}"] };
+const payload = {
+  id: 9,
+  jsonrpc: "2.0",
+  method: "eth_signTypedData_v4",
+  params: ["0x0f9f99c219d501a1aac3d4d1cfed5205602075d6", '{"data":"0x5515"}'],
+};
 // Fields ethers' makeError sets for JSON-RPC error it cannot classify. ethers cannot be imported here.
-const ethersError = (error: object) => Object.assign(
-  new Error(`could not coalesce error (error=${JSON.stringify(error)}, payload=${JSON.stringify(payload)}, code=UNKNOWN_ERROR, version=6.17.0)`),
-  { code: "UNKNOWN_ERROR", shortMessage: "could not coalesce error", error, payload },
-);
+const ethersError = (error: object) =>
+  Object.assign(
+    new Error(
+      `could not coalesce error (error=${JSON.stringify(error)}, payload=${JSON.stringify(payload)}, code=UNKNOWN_ERROR, version=6.17.0)`,
+    ),
+    { code: "UNKNOWN_ERROR", shortMessage: "could not coalesce error", error, payload },
+  );
 
 describe("isLedgerLockError", () => {
   // Adapted from Rabby's tests (Jest to Vitest, lock cases only):
@@ -37,12 +46,16 @@ describe("errorMessage", () => {
   });
 
   it("asks to unlock the Ledger when a viem request failed on a locked Ledger", () => {
-    const internal = new InternalRpcError(Object.assign(new Error(walletError.message), walletError));
+    const internal = new InternalRpcError(
+      Object.assign(new Error(walletError.message), walletError),
+    );
     expect(errorMessage(internal)).toBe(LOCKED);
     expect(errorMessage(new TransactionExecutionError(internal, { account: null }))).toBe(LOCKED);
   });
 
   it("reads only the wallet's text, not a status code in the request payload", () => {
-    expect(errorMessage(ethersError({ code: -32603, message: "Internal error" }))).toBe("could not coalesce error");
+    expect(errorMessage(ethersError({ code: -32603, message: "Internal error" }))).toBe(
+      "could not coalesce error",
+    );
   });
 });

@@ -8,9 +8,7 @@ export default function Home() {
     <main className="bg-background flex-1 flex flex-col justify-center items-center py-6 min-h-[calc(100vh-200px)]">
       <div className="container max-w-7xl mx-auto px-4 flex flex-col items-center justify-center flex-1 w-full">
         <div className="text-center mb-12 w-full">
-          <h1 className="text-4xl md:text-5xl font-bold mb-3">
-            Via Bridge
-          </h1>
+          <h1 className="text-4xl md:text-5xl font-bold mb-3">Via Bridge</h1>
           <p className="text-base md:text-lg text-slate-500 max-w-2xl mx-auto">
             Bridge assets securely between Bitcoin, Ethereum, and Via network
           </p>

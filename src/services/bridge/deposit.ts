@@ -2,7 +2,12 @@ import { WalletChangedError } from "@/lib/wallet/send-attempt";
 import { broadcastTransaction, fetchDepositFeeRate } from "@/services/bitcoin/esplora";
 import { buildDepositTransaction, finalizeSignedDeposit } from "@/services/bitcoin/transaction";
 import { getUTXOs } from "@/services/bitcoin/utxo";
-import { askXverse, onXverseChange, readBitcoinAccount, type BitcoinAccount } from "@/services/bitcoin/xverse";
+import {
+  askXverse,
+  onXverseChange,
+  readBitcoinAccount,
+  type BitcoinAccount,
+} from "@/services/bitcoin/xverse";
 import { BRIDGE_CONFIG } from "@/services/config";
 import type { TransferStep } from "./types";
 
@@ -10,7 +15,14 @@ import type { TransferStep } from "./types";
  * Bitcoin Deposit: built for exactly `sats`, signed in Xverse, checked against what was shown, then broadcast.
  * Wallet change before prompt, during it, or before broadcast stops it unsent: review never sends from another account.
  */
-export async function executeBitcoinDeposit({ account, recipient, sats, signal, report, onSent }: {
+export async function executeBitcoinDeposit({
+  account,
+  recipient,
+  sats,
+  signal,
+  report,
+  onSent,
+}: {
   account: BitcoinAccount;
   recipient: string;
   sats: bigint;
@@ -49,7 +61,9 @@ export async function executeBitcoinDeposit({ account, recipient, sats, signal, 
     report("SigningTransfer");
     const signed = await askXverse("signPsbt", {
       psbt: deposit.psbtBase64,
-      signInputs: { [account.address]: Array.from({ length: deposit.inputCount }, (_, index) => index) },
+      signInputs: {
+        [account.address]: Array.from({ length: deposit.inputCount }, (_, index) => index),
+      },
       broadcast: false,
     });
     const { rawTx, txId } = finalizeSignedDeposit(deposit.tx, signed.psbt);

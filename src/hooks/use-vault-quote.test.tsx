@@ -2,7 +2,15 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { custom, decodeFunctionData, encodeFunctionResult, erc4626Abi, formatUnits, multicall3Abi, type Hex } from "viem";
+import {
+  custom,
+  decodeFunctionData,
+  encodeFunctionResult,
+  erc4626Abi,
+  formatUnits,
+  multicall3Abi,
+  type Hex,
+} from "viem";
 import { createConfig, WagmiProvider } from "wagmi";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EthereumSepolia } from "@/lib/networks";
@@ -26,7 +34,11 @@ function answer(data: Hex): Hex {
     previewDeposit: () => ((args![0] as bigint) * scale * vault.den) / vault.num,
     convertToAssets: () => ((args![0] as bigint) * vault.num) / (vault.den * scale),
   }[functionName as "decimals"]();
-  return encodeFunctionResult({ abi: erc4626Abi, functionName: functionName as "decimals", result: value as never });
+  return encodeFunctionResult({
+    abi: erc4626Abi,
+    functionName: functionName as "decimals",
+    result: value as never,
+  });
 }
 
 const node = custom({
@@ -44,10 +56,19 @@ const node = custom({
         return { success: false, returnData: "0x" as Hex };
       }
     });
-    return encodeFunctionResult({ abi: multicall3Abi, functionName: "aggregate3", result: results });
+    return encodeFunctionResult({
+      abi: multicall3Abi,
+      functionName: "aggregate3",
+      result: results,
+    });
   },
 });
-const config = createConfig({ chains: [EthereumSepolia], transports: { [EthereumSepolia.id]: node }, connectors: [], storage: null });
+const config = createConfig({
+  chains: [EthereumSepolia],
+  transports: { [EthereumSepolia.id]: node },
+  connectors: [],
+  storage: null,
+});
 
 let root: Root | undefined;
 let quote: ReturnType<typeof useVaultQuote>;
@@ -92,26 +113,38 @@ describe("Vault estimate", () => {
   it.each([
     ["1.05", 105n, "95.238095238095238095", "0.9523"],
     ["0.95", 95n, "105.263157894736842105", "1.0526"],
-  ])("gives the shares previewDeposit reads at a rate of %s, with 18-decimal shares for 6-decimal USDC", async (_rate, num, shares, perUsdc) => {
-    vault.num = num;
-    await show({ deposit: true, vault: VAULT, assetDecimals: USDC, units: 100_000_000n });
-    await shows(() => expect([quote.estimate.status, quote.rate.status]).toEqual(["ready", "ready"]));
-    if (quote.estimate.status !== "ready" || quote.rate.status !== "ready") throw new Error("not ready");
-    expect(formatUnits(quote.estimate.value, quote.receiveDecimals!)).toBe(shares);
-    expect(formatDown(quote.rate.value, quote.receiveDecimals!, 4)).toBe(perUsdc);
-  });
+  ])(
+    "gives the shares previewDeposit reads at a rate of %s, with 18-decimal shares for 6-decimal USDC",
+    async (_rate, num, shares, perUsdc) => {
+      vault.num = num;
+      await show({ deposit: true, vault: VAULT, assetDecimals: USDC, units: 100_000_000n });
+      await shows(() =>
+        expect([quote.estimate.status, quote.rate.status]).toEqual(["ready", "ready"]),
+      );
+      if (quote.estimate.status !== "ready" || quote.rate.status !== "ready")
+        throw new Error("not ready");
+      expect(formatUnits(quote.estimate.value, quote.receiveDecimals!)).toBe(shares);
+      expect(formatDown(quote.rate.value, quote.receiveDecimals!, 4)).toBe(perUsdc);
+    },
+  );
 
   it.each([
     ["1.05", 105n, "105", "1.05"],
     ["0.95", 95n, "95", "0.95"],
-  ])("gives the USDC convertToAssets reads at a rate of %s, each direction read on its own", async (_rate, num, usdc, perShare) => {
-    vault.num = num;
-    await show({ deposit: false, vault: VAULT, assetDecimals: USDC, units: 100n * 10n ** 18n });
-    await shows(() => expect([quote.estimate.status, quote.rate.status]).toEqual(["ready", "ready"]));
-    if (quote.estimate.status !== "ready" || quote.rate.status !== "ready") throw new Error("not ready");
-    expect(formatUnits(quote.estimate.value, USDC)).toBe(usdc);
-    expect(formatDown(quote.rate.value, USDC, 4)).toBe(perShare);
-  });
+  ])(
+    "gives the USDC convertToAssets reads at a rate of %s, each direction read on its own",
+    async (_rate, num, usdc, perShare) => {
+      vault.num = num;
+      await show({ deposit: false, vault: VAULT, assetDecimals: USDC, units: 100n * 10n ** 18n });
+      await shows(() =>
+        expect([quote.estimate.status, quote.rate.status]).toEqual(["ready", "ready"]),
+      );
+      if (quote.estimate.status !== "ready" || quote.rate.status !== "ready")
+        throw new Error("not ready");
+      expect(formatUnits(quote.estimate.value, USDC)).toBe(usdc);
+      expect(formatDown(quote.rate.value, USDC, 4)).toBe(perShare);
+    },
+  );
 
   it("shows no figure from an earlier amount while a new one is typed", async () => {
     await show({ deposit: true, vault: VAULT, assetDecimals: USDC, units: 100_000_000n });
@@ -123,7 +156,9 @@ describe("Vault estimate", () => {
   it("stays readable when only the TVL cannot be read", async () => {
     vault.tvlFails = true;
     await show({ deposit: true, vault: VAULT, assetDecimals: USDC, units: 100_000_000n });
-    await shows(() => expect([quote.estimate.status, quote.tvl.status]).toEqual(["ready", "error"]));
+    await shows(() =>
+      expect([quote.estimate.status, quote.tvl.status]).toEqual(["ready", "error"]),
+    );
   });
 
   it("is unavailable, never 0, when the vault cannot be read, and the TVL says so too", async () => {
@@ -136,7 +171,9 @@ describe("Vault estimate", () => {
 
 describe("a yield Deposit", () => {
   it("is refused when the vault would give 0 shares, or its estimate could not be read", () => {
-    expect(depositRefusal({ status: "ready", value: 0n })).toBe("Amount is too small to receive any shares");
+    expect(depositRefusal({ status: "ready", value: 0n })).toBe(
+      "Amount is too small to receive any shares",
+    );
     expect(depositRefusal({ status: "error" })).toBe("Could not read the vault estimate");
     expect(depositRefusal({ status: "loading" })).toBe("Reading the vault estimate…");
     expect(depositRefusal({ status: "ready", value: 1n })).toBe("");

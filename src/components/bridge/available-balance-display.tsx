@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 
 interface AvailableBalanceDisplayProps {
   /** Balance amount as string (e.g., "0.00135832") */
-  balance: string | null
+  balance: string | null;
   /** Unit to display (e.g., "BTC", "VIA", "USDC") */
   unit: string;
   /** Whether balance is loading */
@@ -22,9 +22,16 @@ interface AvailableBalanceDisplayProps {
  * <AvailableBalanceDisplay balance="0.00135832" unit="BTC" isLoading={isLoadingBalance} />
  * ```
  */
-export function AvailableBalanceDisplay({balance, unit, isLoading, className} : AvailableBalanceDisplayProps) {
+export function AvailableBalanceDisplay({
+  balance,
+  unit,
+  isLoading,
+  className,
+}: AvailableBalanceDisplayProps) {
   return (
-    <div className={cn("bg-blue-50 border border-blue-100 rounded-lg px-4 py-3 shadow-xs", className)}>
+    <div
+      className={cn("bg-blue-50 border border-blue-100 rounded-lg px-4 py-3 shadow-xs", className)}
+    >
       <div className="flex items-center justify-between">
         {/*Label*/}
         <span className="text-sm font-medium text-slate-600">Available Balance</span>
@@ -34,7 +41,10 @@ export function AvailableBalanceDisplay({balance, unit, isLoading, className} : 
           // Skeleton loader
           <div className="w-32 h-6 rounded bg-blue-100 animate-pulse" />
         ) : (
-          <span className="text-base font-bold text-slate-900 tabular-nums"> {balance ??  "0.00000000"} {unit}</span> // If balance is null, show "0.00000000"
+          <span className="text-base font-bold text-slate-900 tabular-nums">
+            {" "}
+            {balance ?? "0.00000000"} {unit}
+          </span> // If balance is null, show "0.00000000"
         )}
       </div>
     </div>

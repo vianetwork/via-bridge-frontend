@@ -10,12 +10,11 @@ import { useState, useEffect } from "react";
  * @param {number} delay - The debounced duration in milliseconds.
  * @returns {T} The debounced value.
  */
-export function useDebounce<T>(value:T, delay: number): T {
-    const [debounced, setDebounced] = useState<T>(value);
-    useEffect(() => {
-        const id = setTimeout(() => setDebounced(value), delay);
-        return () => clearTimeout(id);
-        }, [value, delay]);
-    return debounced;
+export function useDebounce<T>(value: T, delay: number): T {
+  const [debounced, setDebounced] = useState<T>(value);
+  useEffect(() => {
+    const id = setTimeout(() => setDebounced(value), delay);
+    return () => clearTimeout(id);
+  }, [value, delay]);
+  return debounced;
 }
-

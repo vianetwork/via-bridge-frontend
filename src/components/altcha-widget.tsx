@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, forwardRef, useImperativeHandle } from 'react';
-import type {} from 'altcha/types/react';
+import { useEffect, useRef, useState, forwardRef, useImperativeHandle } from "react";
+import type {} from "altcha/types/react";
 
 interface AltchaWidgetProps {
   challengeUrl?: string;
@@ -18,101 +18,100 @@ export interface AltchaWidgetRef {
   reset: () => void;
 }
 
-const AltchaWidget = forwardRef<AltchaWidgetRef, AltchaWidgetProps>(({ 
-  challengeUrl,
-  onStateChange,
-  onVerify,
-  onError,
-  className = "",
-  debug = false,
-  test = false
-}, ref) => {
-  const widgetRef = useRef<HTMLElementTagNameMap['altcha-widget']>(null);
-  const [value, setValue] = useState<string | null>(null);
-  const [isClient, setIsClient] = useState(false);
-  const [isAltchaLoaded, setIsAltchaLoaded] = useState(false);
+const AltchaWidget = forwardRef<AltchaWidgetRef, AltchaWidgetProps>(
+  (
+    { challengeUrl, onStateChange, onVerify, onError, className = "", debug = false, test = false },
+    ref,
+  ) => {
+    const widgetRef = useRef<HTMLElementTagNameMap["altcha-widget"]>(null);
+    const [value, setValue] = useState<string | null>(null);
+    const [isClient, setIsClient] = useState(false);
+    const [isAltchaLoaded, setIsAltchaLoaded] = useState(false);
 
-  // Dynamically import altcha only on client side
-  useEffect(() => {
-    // Check if we're in browser environment
-    if (typeof window === 'undefined') {
-      return;
-    }
-    
-    setIsClient(true);
-    
-    import('altcha').then(() => {
-      setIsAltchaLoaded(true);
-    }).catch((error) => {
-      console.error('Failed to load AltCHA library:', error);
-      setIsAltchaLoaded(false);
-    });
-  }, []);
-
-  useImperativeHandle(ref, () => {
-    return {
-      get value() {
-        return value;
-      },
-      reset: () => {
-        if (widgetRef.current) {
-          widgetRef.current.reset();
-          setValue(null);
-        }
+    // Dynamically import altcha only on client side
+    useEffect(() => {
+      // Check if we're in browser environment
+      if (typeof window === "undefined") {
+        return;
       }
-    };
-  }, [value]);
 
-  useEffect(() => {
-    if (!isAltchaLoaded) {
-      return;
-    }
+      setIsClient(true);
 
-    const handleStateChange = (ev: Event | CustomEvent) => {
-      if ('detail' in ev) {
-        const detail = (ev as CustomEvent).detail;
-        if (detail.state === "verified") {
-          setValue(detail.payload);
-          onVerify?.(detail.payload);
-        } else {
-          setValue(null);
-          onError?.();
-        }
+      import("altcha")
+        .then(() => {
+          setIsAltchaLoaded(true);
+        })
+        .catch((error) => {
+          console.error("Failed to load AltCHA library:", error);
+          setIsAltchaLoaded(false);
+        });
+    }, []);
 
-        onStateChange?.(ev);
-      }
-    };
-
-    const { current } = widgetRef;
-
-    if (current) {
-      current.addEventListener('statechange', handleStateChange);
-
-      return () => {
-        current.removeEventListener('statechange', handleStateChange);
+    useImperativeHandle(ref, () => {
+      return {
+        get value() {
+          return value;
+        },
+        reset: () => {
+          if (widgetRef.current) {
+            widgetRef.current.reset();
+            setValue(null);
+          }
+        },
       };
-    }
-  }, [isAltchaLoaded, onStateChange, onVerify, onError]);
+    }, [value]);
 
-  if (!isClient || !isAltchaLoaded) {
-    return (
-      <div className={`altcha-container w-full ${className}`}>
-        <div className="altcha-loading flex flex-col items-center justify-center p-4 border border-gray-200 rounded-lg bg-gray-50">
-          <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600 mb-2"></div>
-          <p className="text-sm text-gray-600">Loading security verification...</p>
+    useEffect(() => {
+      if (!isAltchaLoaded) {
+        return;
+      }
+
+      const handleStateChange = (ev: Event | CustomEvent) => {
+        if ("detail" in ev) {
+          const detail = (ev as CustomEvent).detail;
+          if (detail.state === "verified") {
+            setValue(detail.payload);
+            onVerify?.(detail.payload);
+          } else {
+            setValue(null);
+            onError?.();
+          }
+
+          onStateChange?.(ev);
+        }
+      };
+
+      const { current } = widgetRef;
+
+      if (current) {
+        current.addEventListener("statechange", handleStateChange);
+
+        return () => {
+          current.removeEventListener("statechange", handleStateChange);
+        };
+      }
+    }, [isAltchaLoaded, onStateChange, onVerify, onError]);
+
+    if (!isClient || !isAltchaLoaded) {
+      return (
+        <div className={`altcha-container w-full ${className}`}>
+          <div className="altcha-loading flex flex-col items-center justify-center p-4 border border-gray-200 rounded-lg bg-gray-50">
+            <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600 mb-2"></div>
+            <p className="text-sm text-gray-600">Loading security verification...</p>
+          </div>
         </div>
-      </div>
-    );
-  }
+      );
+    }
 
-  return (
+    return (
       <altcha-widget
         ref={widgetRef}
         challenge={challengeUrl}
         configuration={JSON.stringify({ hideFooter: true, debug, test })}
       />
-  );
-});
+    );
+  },
+);
 
 AltchaWidget.displayName = "AltchaWidget";
 
