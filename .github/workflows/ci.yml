@@ -31,6 +31,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
       - run: npm run lint
+      - run: npm run format:check
       - run: npm run konsistent
       - run: npm test
       - run: npm run check:dupes

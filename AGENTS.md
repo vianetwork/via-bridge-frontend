@@ -17,6 +17,7 @@ Run these in order on Node 26 (`.nvmrc`) before you hand work over. CI runs the 
 npm ci --ignore-scripts
 npm run typecheck
 npm run lint
+npm run format:check
 npm run konsistent
 npm test
 npm run check:dupes
@@ -55,6 +56,7 @@ Mark a deliberate copy with `// jscpd:ignore-start <reason>` and `// jscpd:ignor
 
 `npm run lint` is Oxlint (`.oxlintrc.json`). Its import rules keep `utils`, `lib` and `services` from importing components or the store, keep hooks from importing components, and keep ethers and via-ethers inside `src/services/bridge/withdraw.ts`, which pages load only when a Bitcoin Withdrawal is submitted.
 
+- `npm run format:check`: Oxfmt (`.oxfmtrc.json`). It is a gate. `npm run format` rewrites the files.
 - `npm run knip`: unused files, exports and dependencies (`knip.jsonc`). It is a gate.
 - `npm run konsistent`: naming and export conventions, no barrel or value re-export file (`konsistent.json`). It is a gate.
 - `npm run health`: jscpd's health score. It reports and never fails.
