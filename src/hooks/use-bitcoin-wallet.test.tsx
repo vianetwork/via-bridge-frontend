@@ -151,12 +151,12 @@ describe("useBitcoinWallet", () => {
     expect(xverse.released.sort()).toEqual(["accountChange", "disconnect", "networkChange"]);
   });
 
-  it("releases the listeners it did register when a later one fails", async () => {
+  it("keeps the other listeners, and releases them, when one cannot be bound", async () => {
     const xverse = install();
     xverse.failListener = "networkChange";
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     await mount();
     act(() => root?.unmount());
-    expect(xverse.released).toEqual(["accountChange"]);
+    expect(xverse.released.sort()).toEqual(["accountChange", "disconnect"]);
   });
 });

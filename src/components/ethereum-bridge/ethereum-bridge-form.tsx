@@ -21,7 +21,7 @@ import { ChevronDown, ChevronUp, Clock } from "lucide-react";
 
 import { AssetAndVaultSection } from "@/components/ethereum-bridge/sections/asset-and-vault-section";
 import { SubmitSection } from "@/components/ethereum-bridge/sections/submit-section";
-import { ClaimSection } from "@/components/ethereum-bridge/sections/claim-section";
+import { ClaimSection, UNAVAILABLE } from "@/components/ethereum-bridge/sections/claim-section";
 import { useEthereumBridgeForm } from "@/hooks/use-ethereum-bridge-form";
 import { useClaimStatuses } from "@/hooks/use-claim";
 import { useTransactionHistory } from "@/hooks/use-transaction-history";
@@ -51,7 +51,7 @@ export function EthereumBridgeForm() {
 
           <AssetAndVaultSection selectedAssetSymbol={form.selectedAssetSymbol} onSelectAsset={form.setSelectedAssetSymbol} isYieldEnabled={form.isYieldEnabled} onToggleYield={form.setIsYieldEnabled} vault={form.vault} />
 
-          <ClaimSection isOpen={form.isClaimModalOpen} onOpenChange={form.setClaimModalOpen} claims={claims} />
+          <ClaimSection isOpen={form.isClaimModalOpen} onOpenChange={form.setClaimModalOpen} claims={claims} isUnavailable={history.isUnavailable} />
 
           <form
             className="px-8 pb-8"
@@ -106,6 +106,8 @@ export function EthereumBridgeForm() {
               errorExplorerUrl={form.sentExplorerUrl}
             />
             <div className="mt-8">
+              {/* Saved rows cannot offer Claim: they lack vault nonce that only backend reports. */}
+              {history.isUnavailable && <p role="status" className="mb-2 text-xs text-amber-700">{UNAVAILABLE}</p>}
               {/* Badge on Withdraw tab shows only while something is unclaimed: this entry stays for claimed rows. */}
               {claims.withdrawals.length > 0 && (
                 <Button variant="ghost" className="flex items-center justify-between w-full py-2 text-sm font-medium" onClick={() => form.setClaimModalOpen(true)}>

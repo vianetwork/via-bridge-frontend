@@ -18,7 +18,11 @@ interface ClaimSectionProps {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   claims: ReturnType<typeof useClaimStatuses>;
+  /** History could not be read: empty list would claim there is nothing to claim. */
+  isUnavailable: boolean;
 }
+
+export const UNAVAILABLE = "Withdrawals could not be loaded, so Claim is not available right now. Trying again.";
 
 const WAITING_TEXT: Partial<Record<ClaimStatus, string>> = {
   not_ready: "Waiting for the bridge",
@@ -29,7 +33,7 @@ const WAITING_TEXT: Partial<Record<ClaimStatus, string>> = {
 const claimedText = (proven: boolean) => (proven ? "Claimed" : "Vault reports claimed");
 
 /** USDC withdrawals, each with its status and, when vault will pay, its Claim button. */
-export function ClaimSection({ isOpen, onOpenChange, claims }: ClaimSectionProps) {
+export function ClaimSection({ isOpen, onOpenChange, claims, isUnavailable }: ClaimSectionProps) {
   const { address, chainId } = useConnection();
   const { mutate: switchChain, isPending: isSwitching } = useSwitchNetwork();
   // Claimed rows stay listed, after open ones: vault's record hides Claim button, not withdrawal.
@@ -62,7 +66,7 @@ export function ClaimSection({ isOpen, onOpenChange, claims }: ClaimSectionProps
         )}
 
         {open.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">No withdrawals yet. After you withdraw, it appears here.</p>
+          <p className="py-8 text-center text-sm text-muted-foreground">{isUnavailable ? UNAVAILABLE : "No withdrawals yet. After you withdraw, it appears here."}</p>
         ) : (
           <div className="space-y-3 mt-4">
             {open.map((withdrawal) => (

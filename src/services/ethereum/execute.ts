@@ -9,6 +9,7 @@ import {
   type ContractFunctionArgs,
   type ContractFunctionName,
   type ReplacementReason,
+  type Transaction,
   type TransactionReceipt,
 } from "viem";
 import { estimateContractGas, getTransaction, getTransactionCount, getTransactionReceipt, waitForTransactionReceipt, writeContract } from "viem/actions";
@@ -28,9 +29,15 @@ export interface SendContext {
   report: (step: TransferStep) => void;
   /** Called with hash of transfer itself as soon as wallet returns it, before confirmation. */
   onSent?: (hash: `0x${string}`) => void;
-  /** Called with nonce of that transaction once wallet's node gives it. It may never come. */
-  onNonce?: (hash: `0x${string}`, nonce: number) => void;
+  /** Called with that transaction once wallet's node gives it. It may never come. */
+  onTransaction?: (hash: `0x${string}`, transaction: Transaction) => void;
 }
+
+/**
+ * Sender, nonce and fields viem compares to tell speed-up from other transaction in same nonce.
+ * With them, speed-up mined before wait started is found, where node offers lookup by sender and nonce.
+ */
+type Replacement = NonNullable<Parameters<typeof waitForTransactionReceipt>[1]["replacement"]>;
 
 type Abi = typeof erc20Abi | typeof VAULT_ABI;
 type Write<abi extends Abi> = ContractFunctionName<abi, "nonpayable" | "payable">;
@@ -49,22 +56,28 @@ async function assertContracts({ config, chainId }: SendContext, addresses: Addr
 }
 
 /**
- * Waits for sent transaction and returns its receipt only when it is transaction that was reviewed.
+ * Waits for sent transaction and returns its receipt only when it is reviewed transaction, or one caller proves by events.
  * Adapted from dapp-portal: viem's wait kept, no retry wrapper or Vue refs, typed failure, abort signal, generic messages:
  * https://github.com/matter-labs/dapp-portal/blob/321753a21ab06f9ae3113e233a8c0304a6bbafa0/composables/zksync/useWithdrawalFinalization.ts#L160-L183
  */
-export async function confirmTransfer(config: Config, chainId: number, hash: `0x${string}`, signal?: AbortSignal): Promise<TransactionReceipt> {
+export async function confirmTransfer(config: Config, chainId: number, hash: `0x${string}`, { signal, replacement, provenByEvents }: {
+  signal?: AbortSignal;
+  replacement?: Replacement;
+  /** Caller proves outcome by receipt's events: any replacement is returned, and caller must check those events. */
+  provenByEvents?: boolean;
+} = {}): Promise<TransactionReceipt> {
   let replacementReason: ReplacementReason | undefined;
   const receipt = await waitForTransactionReceipt(publicClient(config, chainId), {
     hash,
     signal,
+    replacement,
     onReplaced: (replacement) => {
       replacementReason = replacement.reason;
     },
   });
   // Sped-up ("repriced") transaction has same target, value and calldata: it is same transfer.
-  // Cancelled or otherwise replaced transaction is not, whatever its status.
-  if (replacementReason && replacementReason !== "repriced") {
+  // Cancelled or otherwise replaced transaction is not, whatever its status, unless caller proves it by events.
+  if (replacementReason && replacementReason !== "repriced" && !provenByEvents) {
     throw new TransferFailedError("The transaction was cancelled or replaced in your wallet and was not sent as reviewed.");
   }
   if (receipt.status === "reverted") throw new TransferFailedError("The transaction failed on the network.");
@@ -97,6 +110,7 @@ async function send<const abi extends Abi, name extends Write<abi>>(
   context: SendContext,
   call: { abi: abi; address: Address; functionName: name; args: ContractFunctionArgs<abi, "nonpayable" | "payable", name> },
   steps: { signing: TransferStep; confirming: TransferStep },
+  provenByEvents = false,
 ): Promise<TransactionReceipt> {
   const { config, attempt, chainId, report } = context;
   const chain = config.chains.find((candidate) => candidate.id === chainId);
@@ -113,10 +127,10 @@ async function send<const abi extends Abi, name extends Write<abi>>(
   if (steps === TRANSFER) {
     context.onSent?.(hash);
     // Asked of wallet's own node, which just took transaction. Not awaited: confirmation does not wait for it.
-    if (context.onNonce) getTransaction(wallet, { hash }).then(({ nonce }) => context.onNonce?.(hash, nonce), () => undefined);
+    if (context.onTransaction) void getTransaction(wallet, { hash }).then((transaction) => context.onTransaction?.(hash, transaction)).catch(() => undefined);
   }
   report(steps.confirming);
-  return confirmTransfer(config, chainId, hash);
+  return confirmTransfer(config, chainId, hash, { provenByEvents });
 }
 
 /** USDC Deposit from Ethereum: approves vault for amount when needed, then deposits to Recipient on Via. */
@@ -159,7 +173,8 @@ export async function executeEthereumClaim(context: SendContext, { key, nonce, s
   receiver: Address;
 }): Promise<TransactionReceipt> {
   await assertContracts(context, [key.vault]);
-  const receipt = await send(context, { abi: VAULT_ABI, address: key.vault, functionName: "claimWithdrawal", args: [nonce, shares, receiver] }, TRANSFER);
+  // Replacement with other calldata whose receipt holds vault's event paid out too.
+  const receipt = await send(context, { abi: VAULT_ABI, address: key.vault, functionName: "claimWithdrawal", args: [nonce, shares, receiver] }, TRANSFER, true);
   assertClaimed(receipt, { key, receiver, shares });
   return receipt;
 }

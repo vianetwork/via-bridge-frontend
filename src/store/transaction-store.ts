@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { isAddress, isHash } from "viem";
+import { isAddress, isHash, isHex, type Transaction as ChainTransaction } from "viem";
 import { z } from "zod";
 import { EthereumSepolia, ViaTestnet } from "@/lib/wagmi/chains";
 import { BRIDGE_CONFIG } from "@/services/config";
@@ -51,7 +51,14 @@ const common = {
   symbol: z.string().min(1),
   timestamp: z.int().min(0).max(MAX_DATE_MS),
 };
-const evm = { ...common, chainId: z.literal([ViaTestnet.id, EthereumSepolia.id]), hash: evmHash.transform(lower), from: evmAddress };
+const digits = z.string().regex(/^\d+$/);
+/**
+ * Transaction as wallet's node gave it, read once after sending.
+ * After reload these find transfer's speed-up by sender and nonce.
+ * That works where node no longer knows first hash and offers that lookup.
+ */
+const sent = z.looseObject({ nonce: z.int().nonnegative(), to: evmAddress.nullable(), input: z.string().refine((value) => isHex(value)), value: digits });
+const evm = { ...common, chainId: z.literal([ViaTestnet.id, EthereumSepolia.id]), hash: evmHash.transform(lower), from: evmAddress, sent: sent.optional() };
 // Loose: fields a newer build adds survive an update by this one.
 const savedRow = z.union([
   z.looseObject({ ...common, type: z.literal("deposit"), chainId: z.undefined().optional(), hash: bitcoinTxid.transform(lower), from: z.string().min(1) }),
@@ -60,9 +67,7 @@ const savedRow = z.union([
     ...evm,
     type: z.literal("claim"),
     chainId: z.literal(EthereumSepolia.id),
-    // Read from node after sending. Proves a dropped Claim once the sender's mined count passes it.
-    nonce: z.int().nonnegative().optional(),
-    claim: z.looseObject({ vault: evmAddress, payloadHash: evmHash, receiver: evmAddress, shares: z.string().regex(/^\d+$/) }),
+    claim: z.looseObject({ vault: evmAddress, payloadHash: evmHash, receiver: evmAddress, shares: digits }),
     // Vault's claim event was seen in receipt of `hash`.
     claimed: z.literal(true).optional(),
   }),
@@ -74,7 +79,10 @@ export type SavedRow = z.infer<typeof savedRow>;
 type WithoutKeys<Row> = Row extends unknown ? { [K in keyof Row as string extends K ? never : Exclude<K, "id" | "timestamp">]: Row[K] } : never;
 type NewRow = WithoutKeys<z.input<typeof savedRow>>;
 /** What later reads add to row, or hash that sped-up transfer confirmed under. */
-type RowChange = { hash?: string; nonce?: number; claimed?: true };
+type RowChange = { hash?: string; sent?: SentTransaction; claimed?: true };
+export type SentTransaction = z.infer<typeof sent>;
+/** Saved form of transaction node gave: value as decimal digits, since JSON holds no bigint. */
+export const sentOf = ({ nonce, to, input, value }: Pick<ChainTransaction, "nonce" | "to" | "input" | "value">): SentTransaction => ({ nonce, to, input, value: value.toString() });
 
 // Version is in key: older build never reads or overwrites newer layout.
 // Network is in key: regtest shares Via testnet's chain id, and Bitcoin rows name no chain.
@@ -198,6 +206,7 @@ export function savedRowsOf(chainId: number | undefined, rowAt: (hash: string) =
   return {
     add: (hash: string) => store().add(rowAt(hash)),
     move: (from: string, to: string) => store().update(chainId, from, { hash: to }),
+    learn: (hash: string, transaction: Parameters<typeof sentOf>[0]) => store().update(chainId, hash, { sent: sentOf(transaction) }),
     remove: (hash: string) => store().remove(chainId, hash),
   };
 }

@@ -102,7 +102,7 @@ export function useEthereumBridgeForm() {
     const { txHash } = await trackSentTransfer(rows, async (onSent) => {
       const attempt = await createSendAttempt({ config, chainId, signal, reviewed: wallet });
       try {
-        const context = { config, attempt, chainId, report, onSent };
+        const context = { config, attempt, chainId, report, onSent, onTransaction: rows.learn };
         const receipt = deposit
           ? await executeEthereumDeposit(context, {
               token: getAddress(getAssetAddress(asset)),
