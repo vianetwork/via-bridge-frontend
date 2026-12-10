@@ -4,17 +4,8 @@ import { useId } from "react";
 import Image from "next/image";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Loader2 } from "lucide-react";
-import type { NetworkInfo, TokenInfo, TransferStep } from "@/services/bridge/types";
-import { TransactionSummaryCard, type TransferSummary } from "@/components/bridge/transaction-summary-card";
-
-/** What person submitted, fixed at submit: later form changes never reach review. */
-export interface TransferReview extends TransferSummary {
-  fromNetwork: NetworkInfo;
-  toNetwork: NetworkInfo;
-  fromToken: TokenInfo;
-  toToken: TokenInfo;
-  recipient: string;
-}
+import type { TokenInfo, TransferReview, TransferStep } from "@/services/bridge/types";
+import { TransactionSummaryCard } from "@/components/bridge/transaction-summary-card";
 
 type Props = {
   open: boolean;

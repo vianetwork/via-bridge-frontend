@@ -4,24 +4,20 @@ import { useMemo, useState } from "react";
 import { erc20Abi, formatUnits, getAddress, type Address } from "viem";
 import { useConfig, useConnection, useReadContract } from "wagmi";
 import { useSwitchNetwork } from "@/hooks/use-switch-network";
-import { useRecipientWallet } from "@/components/address-field-with-wallet";
-import type { TransferReview } from "@/components/approval-modal";
-import type { BridgeMode } from "@/components/bridge/bridge-mode-tabs";
-import type { TransferSummary } from "@/components/bridge/transaction-summary-card";
-import type { TransactionResult } from "@/components/bridge/transaction-success-dialog";
+import { useRecipientWallet } from "@/hooks/use-recipient-wallet";
+import type { Direction, TransferReview, TransferSummary } from "@/services/bridge/types";
+import type { TransactionResult } from "@/services/bridge/sent-transfer";
 import { useTransfer } from "@/hooks/use-transfer";
 import { depositRefusal, formatDown, useVaultQuote, type Read } from "@/hooks/use-vault-quote";
-import { EthereumSepolia, ViaTestnet } from "@/lib/wagmi/chains";
+import { EthereumSepolia, transactionExplorerUrl, ViaTestnet } from "@/lib/networks";
 import { createSendAttempt, type ReviewedWallet } from "@/lib/wallet/send-attempt";
-import { getEvmTxExplorerUrl } from "@/services/bridge/explorer";
 import { GetCurrentRoute } from "@/services/bridge/routes";
 import { TransferUnconfirmedError, trackSentTransfer } from "@/services/bridge/sent-transfer";
 import type { BridgeRoute, TokenInfo } from "@/services/bridge/types";
 import { getAssetAddress, SUPPORTED_ASSETS, type SupportedAsset } from "@/services/ethereum/config";
 import { executeEthereumDeposit, executeEthereumWithdrawal } from "@/services/ethereum/execute";
-import { BRIDGE_CONFIG } from "@/services/config";
 import { savedRowsOf } from "@/store/transaction-store";
-import { verifyRecipientAddress } from "@/utils/address";
+import { isEvmRecipient } from "@/utils/evm-address";
 import { parseAmountDraft } from "@/utils/token-amount";
 
 /** Everything one USDC transfer is sent with, fixed when person submits. */
@@ -56,7 +52,7 @@ const NOTE = {
 };
 
 export function useEthereumBridgeForm() {
-  const [mode, setMode] = useState<BridgeMode>("deposit");
+  const [mode, setMode] = useState<Direction>("deposit");
   const defaultAsset = SUPPORTED_ASSETS.find((asset) => asset.active) ?? SUPPORTED_ASSETS[0];
   const [selectedAssetSymbol, setSelectedAssetSymbol] = useState(defaultAsset.symbol);
   const [isYieldEnabled, setIsYieldEnabled] = useState(true);
@@ -97,7 +93,6 @@ export function useEthereumBridgeForm() {
   const transfer = useTransfer(async ({ route, asset, isYield, draft, units, decimals, unit, recipient, wallet }: Submitted, { signal, report }): Promise<TransactionResult> => {
     const deposit = route.direction === "deposit";
     const chainId = deposit ? EthereumSepolia.id : ViaTestnet.id;
-    const explorerUrlOf = (hash: string) => getEvmTxExplorerUrl(route.fromNetwork, hash) ?? "";
     const rows = savedRowsOf(chainId, (hash) => ({ type: route.direction, chainId, hash, from: wallet.address, amount: formatUnits(units, decimals), symbol: unit }));
     const { txHash } = await trackSentTransfer(rows, async (onSent) => {
       const attempt = await createSendAttempt({ config, chainId, signal, reviewed: wallet });
@@ -118,7 +113,7 @@ export function useEthereumBridgeForm() {
     });
     return {
       txHash,
-      explorerUrl: explorerUrlOf(txHash) || "#",
+      explorerUrl: transactionExplorerUrl(route.fromNetwork, txHash),
       type: route.direction,
       amount: draft,
       tokenSymbol: unit,
@@ -146,7 +141,7 @@ export function useEthereumBridgeForm() {
     if (!source.isConnected) return "Connect your EVM wallet";
     if (!source.isCorrectNetwork) return `Switch to ${route.fromNetwork.displayName}`;
     if (!recipient.trim()) return "Connect wallet or enter address manually";
-    if (!verifyRecipientAddress(recipient, "evm", BRIDGE_CONFIG.defaultNetwork)) return `Enter a valid ${route.toNetwork.displayName} address`;
+    if (!isEvmRecipient(recipient)) return `Enter a valid ${route.toNetwork.displayName} address`;
     if (parsed.status === "empty") return "Enter transfer amount";
     if (parsed.status === "invalid") return parsed.error;
     if (decimalsRead.isError || balanceRead.isError) return "Could not read your balance";
@@ -163,7 +158,7 @@ export function useEthereumBridgeForm() {
     setDraft("");
     setManualRecipient(null);
   };
-  const changeMode = (next: BridgeMode) => {
+  const changeMode = (next: Direction) => {
     if (transfer.isPending) return;
     setMode(next);
     resetForm();
@@ -222,7 +217,7 @@ export function useEthereumBridgeForm() {
     transfer,
     /** Explorer page of transfer that was sent with unknown outcome. */
     sentExplorerUrl:
-      transfer.error instanceof TransferUnconfirmedError && transfer.submitted ? (getEvmTxExplorerUrl(transfer.submitted.route.fromNetwork, transfer.error.txHash) ?? undefined) : undefined,
+      transfer.error instanceof TransferUnconfirmedError && transfer.submitted ? transactionExplorerUrl(transfer.submitted.route.fromNetwork, transfer.error.txHash) : undefined,
     resetForm,
     isClaimModalOpen,
     setClaimModalOpen,

@@ -52,6 +52,13 @@ describe("hasClaimEvent", () => {
   it("matches the hash the app computes for that withdrawal", () => {
     const { key, receiver, shares } = expectedFrom(claimStandard);
     expect(computeWithdrawalPayloadHash("14", key.vault, receiver, shares)).toBe(key.payloadHash);
+    expect(computeWithdrawalPayloadHash("14", key.vault.toLowerCase(), receiver.toLowerCase(), shares)).toBe(key.payloadHash);
+  });
+
+  it("refuses an address whose mixed case breaks its checksum", () => {
+    const { key, receiver, shares } = expectedFrom(claimStandard);
+    const corrupt = `0x${receiver.slice(2).toLowerCase().replace(/[a-f]/, (letter) => letter.toUpperCase())}`;
+    expect(() => computeWithdrawalPayloadHash("14", key.vault, corrupt, shares)).toThrow("A withdrawal address is not valid");
   });
 });
 

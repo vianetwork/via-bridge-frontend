@@ -1,6 +1,6 @@
 "use client";
 
-import { formatUnits } from "ethers";
+import { formatUnits } from "viem";
 import { AlertCircle, CheckCircle2, Clock, ExternalLink, Loader2 } from "lucide-react";
 import { useConnection } from "wagmi";
 import { useSwitchNetwork } from "@/hooks/use-switch-network";
@@ -8,10 +8,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useClaim, type ClaimableWithdrawal, type useClaimStatuses } from "@/hooks/use-claim";
-import { EthereumSepolia } from "@/lib/wagmi/chains";
+import { EthereumSepolia } from "@/lib/networks";
 import { TOKENS } from "@/services/bridge/tokens";
 import type { ClaimStatus } from "@/services/ethereum/claim-status";
-import { maskAddress } from "@/utils";
+import { maskAddress } from "@/utils/mask-address";
 import { errorMessage, isCancelled } from "@/utils/errors";
 
 interface ClaimSectionProps {

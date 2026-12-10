@@ -2,8 +2,8 @@ import axios from "axios";
 import { z } from "zod";
 import type { Config } from "wagmi";
 import { getGasPrice } from "wagmi/actions";
-import { ViaTestnet } from "@/lib/wagmi/chains";
-import { FEE_ESTIMATION_URL } from "../config";
+import { ViaTestnet } from "@/lib/networks";
+import { FEE_ESTIMATION_URL } from "@/services/endpoints";
 
 // Gas a Deposit executes with on Via: via-core `core/lib/types/src/l1/via_l1.rs`.
 const DEPOSIT_GAS_LIMIT = 300_000n;

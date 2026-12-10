@@ -34,7 +34,7 @@ Before `npm run deploy`, run `npx wrangler login` as a member of the Cloudflare 
 `scripts/postbuild.mjs` writes `out/_headers`: security headers and a `Content-Security-Policy-Report-Only` policy per page, with each inline script hashed.
 The home page shares its policy with unknown paths: Workers applies the `/` rule before `/*`, so `/` cannot replace it.
 Without `NEXT_PUBLIC_ENABLE_FAUCET=true` the script removes the exported faucet page, so `/faucet` answers 404.
-The allowed origins come from `src/lib/wagmi/chains.ts` and `src/services/endpoints.ts`. Change a URL there, never in the script.
+The allowed origins come from `src/lib/networks.ts` and `src/services/endpoints.ts`. Change a URL there, never in the script.
 The policy only reports. After `npm run preview`, check the browser console for violations.
 
 ## Troubleshooting

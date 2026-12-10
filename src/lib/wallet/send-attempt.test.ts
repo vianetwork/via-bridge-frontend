@@ -7,6 +7,7 @@ import { types } from "via-ethers";
 import { defineChain, http } from "viem";
 import { createSendAttempt, WalletChangedError } from "./send-attempt";
 import { executeViaWithdrawal } from "@/services/bridge/withdraw";
+import { isCancelled } from "@/utils/errors";
 
 const VIA_CHAIN_ID = 25223;
 const OTHER_CHAIN_ID = 11155111;
@@ -330,6 +331,22 @@ describe("a Via Withdrawal: signature in the wallet, broadcast on the Via RPC", 
       expect([context.wallet.prompts, rpc.broadcasts]).toEqual([1, 0]);
     },
   );
+
+  it.each([
+    ["a refusal in the wallet is Cancel", 4001, true],
+    ["a WalletConnect refusal is Cancel", 5000, true],
+    ["a locked device is an error, asked once", -32603, false],
+    ["a wallet that aborts by itself is an error", "AbortError", false],
+  ])("%s", async (_name, code, cancelled) => {
+    const context = await setup();
+    const rpc = new FakeViaRpc();
+    context.wallet.whilePromptOpen = () => {
+      throw typeof code === "string" ? new DOMException("transport aborted", code) : Object.assign(new Error("wallet said no"), { code });
+    };
+    const error = await withdraw(context, rpc).catch((caught: unknown) => caught);
+    expect(isCancelled(error)).toBe(cancelled);
+    expect([context.wallet.prompts, rpc.broadcasts]).toEqual([1, 0]);
+  });
 
   it("checks again before a retry: a 429, then an account switch, sends nothing more", async () => {
     const context = await setup();

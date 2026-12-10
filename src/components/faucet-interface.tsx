@@ -14,7 +14,9 @@ import { Label } from "@/components/ui/label";
 import { useConnectDialog } from "@/components/wallets/connect-dialog";
 import { useAltcha } from "@/hooks/use-altcha";
 import { getTransactionHash, requestFaucetFunds } from "@/services/api/faucet";
-import { API_BASE_URL, getNetworkConfig } from "@/services/config";
+import { NETWORK } from "@/services/config";
+import { API_BASE_URL } from "@/services/endpoints";
+import { transactionExplorerUrl } from "@/lib/networks";
 
 const POLL_MS = 10_000;
 // Six reads, ten seconds apart: about minute. Read that fails counts as one and does not end wait.
@@ -108,7 +110,7 @@ export default function FaucetInterface() {
                   <AlertDescription className="flex-1">
                     <div className="space-y-2">
                         <p>Funds are sent successfully with <a
-                          href={`${getNetworkConfig().blockExplorerUrls[0]}/tx/0x${txHash}`}
+                          href={transactionExplorerUrl(NETWORK.via, txHash)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="text-blue-600 hover:text-blue-800 underline"

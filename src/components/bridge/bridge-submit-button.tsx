@@ -3,11 +3,11 @@
 
 import { cn } from "@/lib/utils";
 import { Loader2 } from "lucide-react";
-import type { BridgeMode } from "./bridge-mode-tabs";
+import type { Direction } from "@/services/bridge/types";
 
 interface BridgeSubmitButtonProps {
   /** Bridge mode for label */
-  mode: BridgeMode;
+  mode: Direction;
   /** Whether the form is valid can be submitted */
   canSubmit: boolean;
   /** Whether submission is in progress */

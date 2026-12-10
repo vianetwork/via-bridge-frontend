@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ChevronDown, ChevronUp, Clock } from "lucide-react";
 import { useConnection } from "wagmi";
-import { BridgeForm } from "@/components/bridge";
+import { BridgeForm } from "@/components/bridge/bridge-form";
 import { TransactionHistory } from "@/components/transaction-history";
 import { Button } from "@/components/ui/button";
 import { useBitcoinWallet } from "@/hooks/use-bitcoin-wallet";

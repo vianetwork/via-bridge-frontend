@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AxiosError } from "axios";
 import { custom, MethodNotFoundRpcError } from "viem";
 import { createConfig, WagmiProvider } from "wagmi";
-import { EthereumSepolia, ViaTestnet } from "@/lib/wagmi/chains";
+import { EthereumSepolia, ViaTestnet } from "@/lib/networks";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useTransactionStore } from "@/store/transaction-store";
 import claimStandard from "@/services/ethereum/fixtures/vault-receipts/claim-standard.json";

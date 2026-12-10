@@ -5,16 +5,17 @@ import { skipToken, useMutation, useMutationState, useQuery, useQueryClient } fr
 import axios from "axios";
 import { formatUnits, getAddress, isAddress, isHash, type Address } from "viem";
 import { useConfig, useConnection, useReadContracts } from "wagmi";
-import { EthereumSepolia } from "@/lib/wagmi/chains";
+import { EthereumSepolia } from "@/lib/networks";
 import { createSendAttempt, type ReviewedWallet } from "@/lib/wallet/send-attempt";
 import { VAULT_ABI } from "@/services/ethereum/abis";
 import { SUPPORTED_ASSETS } from "@/services/ethereum/config";
 import { claimStatus, withdrawalKeyId, type ClaimStatus, type WithdrawalKey } from "@/services/ethereum/claim-status";
 import { executeEthereumClaim } from "@/services/ethereum/execute";
-import { API_BASE_URL } from "@/services/config";
+import { API_BASE_URL } from "@/services/endpoints";
 import { trackSentTransfer } from "@/services/bridge/sent-transfer";
 import { TOKENS } from "@/services/bridge/tokens";
-import { readAll, savedRowsOf, useTransactionStore, type SavedRow, type Transaction } from "@/store/transaction-store";
+import { readAll, savedRowsOf, useTransactionStore, type SavedRow } from "@/store/transaction-store";
+import type { Transaction } from "@/services/api/transactions";
 import { refreshAfterTransfer } from "@/utils/queries";
 
 const REFRESH_MS = 120_000;

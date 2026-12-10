@@ -5,15 +5,15 @@ import { skipToken, useQueries, useQuery, useQueryClient } from "@tanstack/react
 import { getAddress, isAddress, isAddressEqual, MethodNotFoundRpcError, MethodNotSupportedRpcError, TransactionNotFoundError } from "viem";
 import { getTransaction } from "viem/actions";
 import { useConfig } from "wagmi";
-import { EthereumSepolia, ViaTestnet } from "@/lib/wagmi/chains";
+import { transactionExplorerUrl, ViaTestnet } from "@/lib/networks";
 import { TransferFailedError } from "@/services/bridge/sent-transfer";
-import { BRIDGE_CONFIG, getNetworkConfig } from "@/services/config";
-import { bitcoinTransactionStatus, broadcastWindowMs } from "@/services/bitcoin/transaction";
+import { BRIDGE_CONFIG, NETWORK } from "@/services/config";
+import { bitcoinTransactionStatus, broadcastWindowMs } from "@/services/bitcoin/esplora";
 import { BitcoinNetwork } from "@/services/bitcoin/types";
-import { BTC_API } from "@/services/endpoints";
 import { assertClaimed, confirmTransfer, isDropped } from "@/services/ethereum/execute";
-import { fetchEthUserTransactions, fetchUserTransactions, mapApiTransactionsToAppFormat, mapEthApiTransactionsToAppFormat } from "@/services/api";
-import { isBitcoinTransaction, sentOf, useTransactionStore, type SavedRow, type SentTransaction, type Transaction } from "@/store/transaction-store";
+import { fetchEthUserTransactions, fetchUserTransactions, mapApiTransactionsToAppFormat, mapEthApiTransactionsToAppFormat } from "@/services/api/transactions";
+import { isBitcoinTransaction, sentOf, useTransactionStore, type SavedRow, type SentTransaction } from "@/store/transaction-store";
+import type { Transaction } from "@/services/api/transactions";
 import { refreshAfterTransfer } from "@/utils/queries";
 
 const REFRESH_MS = 30_000;
@@ -35,11 +35,9 @@ function isSentBy(row: SavedRow, source: HistorySource): boolean {
   return row.chainId === undefined ? row.from === source.bitcoinAddress : sameEvm(row.from, source.viaAddress);
 }
 
-function explorerUrl({ chainId, hash }: SavedRow): string {
-  if (chainId === undefined) return BTC_API.explorer[BRIDGE_CONFIG.defaultNetwork] + hash;
-  // Via explorer of this build's network, as backend rows use.
-  const explorer = chainId === ViaTestnet.id ? getNetworkConfig().blockExplorerUrls[0] : EthereumSepolia.blockExplorers.default.url;
-  return new URL(`tx/${hash}`, `${explorer}/`).toString();
+function networkOf({ chainId }: SavedRow) {
+  if (chainId === undefined) return NETWORK.bitcoin;
+  return chainId === ViaTestnet.id ? NETWORK.via : NETWORK.ethereum;
 }
 
 const toTransaction = (row: SavedRow): Transaction => ({
@@ -50,7 +48,7 @@ const toTransaction = (row: SavedRow): Transaction => ({
   timestamp: row.timestamp,
   txHash: row.hash,
   symbol: row.symbol,
-  [row.chainId === ViaTestnet.id ? "l2ExplorerUrl" : "l1ExplorerUrl"]: explorerUrl(row),
+  [row.chainId === ViaTestnet.id ? "l2ExplorerUrl" : "l1ExplorerUrl"]: transactionExplorerUrl(networkOf(row), row.hash),
 });
 
 /** Saved rows of one page's history, read from storage once page has mounted. */

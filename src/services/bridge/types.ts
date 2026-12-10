@@ -1,56 +1,4 @@
-/**
- * Bridge Route Types
- * 
- * These types define the structure of bridge routes in the application.
- * They support bridging assets between different blockchain networks
- * (Bitcoin, Ethereum, Via Network, etc.).
- */
-
-/**
- * Represents a blockchain network in the bridge system
- * 
- * Supports both Bitcoin networks and EVM-compatible chains.
- * Each network has metadata for display, identification, and routing.
- * 
- * @example
- * ```TypeScript
- * // Bitcoin network
- * const bitcoin: NetworkInfo = {
- *   id: 'bitcoin-mainnet',
- *   displayName: 'Bitcoin',
- *   type: 'bitcoin',
- *   icon: '/icons/bitcoin.svg',
- * };
- * 
- * // EVM network (Via)
- * const via: NetworkInfo = {
- *   id: 'via-mainnet',
- *   displayName: 'Via Network',
- *   chainId: 5223,
- *   type: 'evm',
- *   icon: '/icons/via.svg',
- * };
- * ```
- */
-export type NetworkInfo = {
-  /** Unique identifier (e.g., 'bitcoin-mainnet', 'ethereum-mainnet', 'via-mainnet') */
-  id: string;
-
-  /** Display name shown to users (e.g., 'Bitcoin', 'Ethereum', 'Via Network') */
-  displayName: string;
-
-  /** Chain ID for EVM networks (e.g., 1 for Ethereum, 5223 for Via Mainnet, undefined for Bitcoin) */
-  chainId?: number;
-
-  /** Icon path or identifier (e.g., '/icons/bitcoin.svg', 'bitcoin') */
-  icon?: string;
-
-  /** Network type: 'bitcoin' for Bitcoin, 'evm' for EVM-compatible chains */
-  type: 'bitcoin' | 'evm';
-
-  /** URL for the default block explorer. */
-  blockExplorerUrl?: string;
-};
+import type { Network } from "@/lib/networks";
 
 /**
  * Represents a bridgeable asset (native currency or token)
@@ -97,55 +45,25 @@ export type TokenInfo = {
   contractAddress?: string;
 };
 
-/**
- * Represents a complete bridge route between two networks
- * 
- * A route defines how a specific asset can be bridged from one network to another.
- * Routes can be enabled/disabled to control which bridging operations are available to users.
- * 
- * @example
- * ```TypeScript
- * // BTC deposit from Bitcoin to Via Network
- * const btcDeposit: BridgeRoute = {
- *   id: 'bitcoin-mainnet-to-via-mainnet',
- *   fromNetwork: NETWORKS.BITCOIN_MAINNET,
- *   toNetwork: NETWORKS.VIA_MAINNET,
- *   token: TOKENS.BTC,
- *   direction: 'deposit',
- *   enabled: true,
- *   minAmount: '0.00002',
- *   maxAmount: '10.0',
- *   estimatedTime: '15-30 minutes',
- * };
- * 
- * // USDC deposit from Ethereum to Via Network (future)
- * const usdcDeposit: BridgeRoute = {
- *   id: 'usdc-ethereum-to-via-mainnet',
- *   fromNetwork: NETWORKS.ETHEREUM_MAINNET,
- *   toNetwork: NETWORKS.VIA_MAINNET,
- *   token: TOKENS.USDC,
- *   direction: 'deposit',
- *   enabled: false,
- *   minAmount: '10',
- *   estimatedTime: '5-10 minutes',
- * };
- * ```
- */
+/** Deposit into Via, or Withdrawal out of it. */
+export type Direction = "deposit" | "withdraw";
+
+/** Route: one direction between two networks for one token. Unused one stays listed, disabled. */
 export type BridgeRoute = {
   /** Unique route identifier (e.g., 'bitcoin-mainnet-to-via-mainnet', 'usdc-ethereum-to-via-mainnet') */
   id: string;
 
   /** Source network where the asset originates */
-  fromNetwork: NetworkInfo;
+  fromNetwork: Network;
 
   /** Destination network where the asset will be received */
-  toNetwork: NetworkInfo;
+  toNetwork: Network;
 
   /** Token/asset being bridged */
   token: TokenInfo;
 
   /** Bridge direction: 'deposit' (L1→L2) or 'withdraw' (L2→L1) */
-  direction: 'deposit' | 'withdraw';
+  direction: Direction;
 
   /** Whether this route is currently active and available to users */
   enabled: boolean;
@@ -181,3 +99,25 @@ export type TransferStep =
   | "SigningTransfer"
   | "ConfirmingOrigin"
   | "Broadcasting";
+
+export type TransactionFeeKind = "networkGas" | "viaVerifier";
+
+/** What summary of one transfer shows. Amounts carry their unit. */
+export interface TransferSummary {
+  amount: string;
+  fee: string;
+  feeKind: TransactionFeeKind;
+  receive: string;
+  /** Receive figure is estimate, not promised payout. */
+  estimated: boolean;
+  note?: string;
+}
+
+/** What person submitted, fixed at submit: later form changes never reach review. */
+export interface TransferReview extends TransferSummary {
+  fromNetwork: Network;
+  toNetwork: Network;
+  fromToken: TokenInfo;
+  toToken: TokenInfo;
+  recipient: string;
+}

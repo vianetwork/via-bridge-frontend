@@ -40,11 +40,11 @@ const WALLETCONNECT = {
 export async function externalOrigins() {
   // Both modules read process.env at import: load .env files `next build` used first.
   nextEnv.loadEnvConfig(process.cwd());
-  const { CHAINS, VIA_CHAIN } = await import("../src/lib/wagmi/chains.ts");
+  const { CHAINS, NETWORKS } = await import("../src/lib/networks.ts");
   const { API_BASE_URL, FEE_ESTIMATION_URL, BTC_API } = await import("../src/services/endpoints.ts");
   if (!API_BASE_URL) throw new Error("NEXT_PUBLIC_API_URL is not set: its host belongs in the CSP and the host check");
   // src/lib/env.ts refuses any build whose network has no Via chain.
-  const viaChain = VIA_CHAIN[process.env.NEXT_PUBLIC_NETWORK];
+  const viaChain = NETWORKS[process.env.NEXT_PUBLIC_NETWORK]?.via.chain;
   if (!viaChain) throw new Error("NEXT_PUBLIC_NETWORK names no Via chain: its RPC host belongs in the CSP and the host check");
   const called = [
     ...[...CHAINS, viaChain].flatMap((chain) => chain.rpcUrls.default.http),

@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { custom, decodeFunctionData, encodeFunctionResult, erc4626Abi, formatUnits, multicall3Abi, type Hex } from "viem";
 import { createConfig, WagmiProvider } from "wagmi";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { EthereumSepolia } from "@/lib/wagmi/chains";
+import { EthereumSepolia } from "@/lib/networks";
 import { depositRefusal, formatDown, useVaultQuote } from "./use-vault-quote";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });

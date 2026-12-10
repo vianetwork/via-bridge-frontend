@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { custom } from "viem";
 import { createConfig, WagmiProvider } from "wagmi";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ViaTestnet } from "@/lib/wagmi/chains";
+import { ViaTestnet } from "@/lib/networks";
 import { useFeeEstimate } from "./use-fee-estimate";
 
 const get = vi.hoisted(() => {

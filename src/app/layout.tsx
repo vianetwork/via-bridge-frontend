@@ -4,7 +4,7 @@ import "./globals.css";
 import { Toaster } from "sonner";
 import Header from "@/components/header";
 import Footer from "@/components/footer";
-import { AppWagmiProvider } from "@/lib/wagmi/provider";
+import { AppWagmiProvider } from "@/components/app-providers";
 
 const inter = Inter({ subsets: ["latin"] });
 

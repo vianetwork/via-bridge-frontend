@@ -1,48 +1,12 @@
 import { create } from "zustand";
-import { isAddress, isHash, isHex, type Transaction as ChainTransaction } from "viem";
+import { isAddress, isHex, type Transaction as ChainTransaction } from "viem";
 import { z } from "zod";
-import { EthereumSepolia, ViaTestnet } from "@/lib/wagmi/chains";
+import { bitcoinTxid, EthereumSepolia, evmHash, ViaTestnet } from "@/lib/networks";
+import type { Transaction } from "@/services/api/transactions";
 import { BRIDGE_CONFIG } from "@/services/config";
-
-export type TransactionStatus =
-  | "Pending"
-  | "InProgress"
-  | "ExecutedOnL2"
-  | "CommittedToL1"
-  | "ProvedOnL1"
-  | "ExecutedOnL1"
-  | "Relayed"
-  | "Processed"
-  | "Failed"
-  // Status string this build does not know: no terminal meaning.
-  | "Unknown";
-
-/** Row of history list, reported by backend or saved here. */
-export interface Transaction {
-  id: string;
-  type: "deposit" | "withdraw" | "claim";
-  amount: string;
-  status: TransactionStatus;
-  timestamp: number;
-  txHash: string;
-  l1ExplorerUrl?: string;
-  l2ExplorerUrl?: string;
-  symbol?: string;
-  // What Claim needs, present on USDC withdrawals backend reports.
-  withdrawalId?: string;
-  withdrawalShares?: string;
-  withdrawalRecipient?: string;
-  withdrawalL1Vault?: string;
-  withdrawalPayloadHash?: string;
-}
-
-/** Largest time a JavaScript date holds, in milliseconds (ECMAScript TimeClip). */
-export const MAX_DATE_MS = 8_640_000_000_000_000;
+import { MAX_DATE_MS } from "@/services/constants";
 
 const lower = (value: string) => value.toLowerCase();
-export const evmHash = z.string().refine((value) => isHash(value));
-/** Bitcoin txid as 64 hex characters, either letter case. Byte order is explorer's. */
-export const bitcoinTxid = z.hash("sha256");
 const evmAddress = z.string().refine((value) => isAddress(value, { strict: false }));
 const common = {
   // Storage key of row: chain and first hash. Stays when transfer moves to another hash.

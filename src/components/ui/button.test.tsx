@@ -40,7 +40,7 @@ describe("Button", () => {
   });
 
   it("adds no type to a child element it renders as", () => {
-    const container = render(<Button asChild><a href="/faucet">Faucet</a></Button>);
+    const container = render(<Button asChild><a href="https://docs.vianetwork.xyz/">Docs</a></Button>);
 
     expect(container.querySelector("a")?.hasAttribute("type")).toBe(false);
   });

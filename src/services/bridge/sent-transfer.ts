@@ -1,3 +1,17 @@
+import type { Direction } from "@/services/bridge/types";
+
+/** Transfer that was sent, as success dialog shows it. */
+export interface TransactionResult {
+  txHash: string;
+  /** Absent when source network has no explorer: hash is then shown as text. */
+  explorerUrl?: string;
+  type: Direction;
+  amount: string;
+  tokenSymbol: string;
+  sourceNetworkName?: string;
+  destinationNetworkName?: string;
+}
+
 /** Transfer is known not to have happened: refused by network, reverted, or cancelled or replaced in wallet. */
 export class TransferFailedError extends Error {
   constructor(message: string) {

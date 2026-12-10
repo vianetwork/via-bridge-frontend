@@ -5,7 +5,7 @@ import { WagmiProvider } from "wagmi";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ConnectDialog } from "@/components/wallets/connect-dialog";
 import { useBitcoinWalletEvents } from "@/hooks/use-bitcoin-wallet";
-import { wagmiConfig } from "./config";
+import { wagmiConfig } from "@/lib/wagmi/config";
 
 const queryClient = new QueryClient();
 

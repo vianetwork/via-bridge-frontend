@@ -1,5 +1,7 @@
 import axios, { isAxiosError } from "axios";
-import { API_BASE_URL } from "../config";
+import type { Hash } from "viem";
+import { z } from "zod";
+import { API_BASE_URL } from "@/services/endpoints";
 
 interface FaucetResponse {
   success: boolean;
@@ -26,8 +28,12 @@ export async function requestFaucetFunds(address: string, altchaToken: string): 
 }
 
 /** Faucet's transaction for `address`, or `null` while it has none yet. Rejects when faucet cannot answer. */
-export async function getTransactionHash(address: string, signal?: AbortSignal): Promise<string | null> {
+export async function getTransactionHash(address: string, signal?: AbortSignal): Promise<Hash | null> {
   const { data: answer } = await axios.get<FaucetResponse>(`${API_BASE_URL}/faucet/get-transaction-hash`, { params: { address }, signal, timeout: 10_000 });
   if (!answer.success) throw new Error(answer.error || "The faucet gave no status");
-  return answer.data || null;
+  if (!answer.data) return null;
+  // Faucet names its Via transaction by 64 hex characters without "0x".
+  const parsed = z.hash("sha256").safeParse(answer.data);
+  if (!parsed.success) throw new Error("The faucet gave an unreadable transaction hash");
+  return `0x${parsed.data}`;
 }

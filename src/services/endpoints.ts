@@ -19,9 +19,4 @@ export const BTC_API = {
     mainnet: "https://mempool.space/api",
     regtest: "https://blockstream.info/testnet/api",
   },
-  explorer: {
-    testnet4: "https://mempool.space/testnet4/tx/",
-    mainnet: "https://mempool.space/tx/",
-    regtest: "http://localhost:1880/tx/",
-  },
 } as const;

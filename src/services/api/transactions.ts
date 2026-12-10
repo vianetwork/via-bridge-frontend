@@ -1,13 +1,44 @@
 import axios from "axios";
-import { L1_BTC_DECIMALS, L2_BTC_DECIMALS } from "../constants";
+import { L1_BTC_DECIMALS, L2_BTC_DECIMALS, MAX_DATE_MS } from "../constants";
 import { formatUnits, isAddress, isAddressEqual, maxUint256 } from "viem";
 import { z } from "zod";
 import { SUPPORTED_ASSETS } from "@/services/ethereum/config";
-import { bitcoinTxid, evmHash, MAX_DATE_MS, type Transaction, type TransactionStatus } from "@/store/transaction-store";
-import { API_BASE_URL, API_CONFIG, BRIDGE_CONFIG, getNetworkConfig } from "../config";
+import { API_BASE_URL } from "@/services/endpoints";
+import { NETWORK } from "@/services/config";
+import { bitcoinTxid, evmHash, transactionExplorerUrl } from "@/lib/networks";
 import { computeWithdrawalPayloadHash } from "@/utils/payload-hash";
-import { GetCurrentRoute } from '@/services/bridge/routes';
-import { getEvmTxExplorerUrl } from '@/services/bridge/explorer';
+
+type TransactionStatus =
+  | "Pending"
+  | "InProgress"
+  | "ExecutedOnL2"
+  | "CommittedToL1"
+  | "ProvedOnL1"
+  | "ExecutedOnL1"
+  | "Relayed"
+  | "Processed"
+  | "Failed"
+  // Status string this build does not know: no terminal meaning.
+  | "Unknown";
+
+/** Row of history list, reported by backend or saved here. */
+export interface Transaction {
+  id: string;
+  type: "deposit" | "withdraw" | "claim";
+  amount: string;
+  status: TransactionStatus;
+  timestamp: number;
+  txHash: string;
+  l1ExplorerUrl?: string;
+  l2ExplorerUrl?: string;
+  symbol?: string;
+  // What Claim needs, present on USDC withdrawals backend reports.
+  withdrawalId?: string;
+  withdrawalShares?: string;
+  withdrawalRecipient?: string;
+  withdrawalL1Vault?: string;
+  withdrawalPayloadHash?: string;
+}
 
 /** Rows of one history answer, and whether rows too malformed to show were left out. */
 export interface ReportedHistory {
@@ -69,8 +100,8 @@ const bitcoinWithdrawal = z.object({
 export const fetchUserTransactions = (bitcoinAddress: string, viaAddress: string, signal?: AbortSignal) =>
   fetchHistoryRows("/user/btc/deposit-withdrawal", { l1_account: bitcoinAddress, l2_account: viaAddress }, signal);
 
-const bitcoinExplorerUrl = (txid: string) => API_CONFIG.endpoints.bitcoin.explorer[BRIDGE_CONFIG.defaultNetwork] + txid;
-const viaExplorerUrl = (hash: string) => new URL(`tx/${hash}`, getNetworkConfig().blockExplorerUrls[0]).toString();
+const bitcoinExplorerUrl = (txid: string) => transactionExplorerUrl(NETWORK.bitcoin, txid);
+const viaExplorerUrl = (hash: string) => transactionExplorerUrl(NETWORK.via, hash);
 
 export function mapApiTransactionsToAppFormat(data: HistoryRows): ReportedHistory {
   const deposits = rowsOf(data.deposits, bitcoinDeposit, "Bitcoin deposit");
@@ -142,8 +173,6 @@ const ethWithdrawal = z.object({ l2_withdrawal: withdrawalRow, l1_execution: z.u
 export function mapEthApiTransactionsToAppFormat(data: HistoryRows): ReportedHistory {
   const deposits = rowsOf(data.deposits, ethDeposit, "USDC deposit");
   const withdrawals = rowsOf(data.withdrawals, ethWithdrawal, "USDC withdrawal");
-  const ethDepositRoute = GetCurrentRoute('deposit', 'ethereum');
-  const ethWithdrawRoute = GetCurrentRoute('withdraw', 'ethereum');
 
   const mappedDeposits = deposits.rows.map(({ l1_deposit: deposit, l2_execution: execution }): Transaction => ({
     id: `deposit-${deposit.transaction_hash}`,
@@ -152,8 +181,8 @@ export function mapEthApiTransactionsToAppFormat(data: HistoryRows): ReportedHis
     status: execution ? 'ExecutedOnL2' : 'CommittedToL1',
     timestamp: deposit.block_timestamp * 1000,
     txHash: deposit.transaction_hash,
-    l1ExplorerUrl: getEvmTxExplorerUrl(ethDepositRoute.fromNetwork, deposit.transaction_hash) ?? undefined,
-    l2ExplorerUrl: execution ? (getEvmTxExplorerUrl(ethDepositRoute.toNetwork, execution.transaction_hash) ?? undefined) : undefined,
+    l1ExplorerUrl: transactionExplorerUrl(NETWORK.ethereum, deposit.transaction_hash),
+    l2ExplorerUrl: execution ? transactionExplorerUrl(NETWORK.via, execution.transaction_hash) : undefined,
     symbol: "USDC",
   }));
 
@@ -171,8 +200,8 @@ export function mapEthApiTransactionsToAppFormat(data: HistoryRows): ReportedHis
       status,
       timestamp: withdrawal.block_timestamp * 1000,
       txHash: withdrawal.transaction_hash,
-      l2ExplorerUrl: getEvmTxExplorerUrl(ethWithdrawRoute.fromNetwork, withdrawal.transaction_hash) ?? undefined,
-      l1ExplorerUrl: execution ? (getEvmTxExplorerUrl(ethWithdrawRoute.toNetwork, execution.transaction_hash) ?? undefined) : undefined,
+      l2ExplorerUrl: transactionExplorerUrl(NETWORK.via, withdrawal.transaction_hash),
+      l1ExplorerUrl: execution ? transactionExplorerUrl(NETWORK.ethereum, execution.transaction_hash) : undefined,
       // Withdrawal amount is in vault shares. Yield vault's shares are not USDC one to one.
       symbol: YIELD_VAULTS.get(l1Vault) ?? "USDC",
       // What Claim needs: nonce, amount, Recipient, vault, and payload hash readiness is asked by.

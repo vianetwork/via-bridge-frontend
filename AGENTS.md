@@ -17,6 +17,7 @@ Run these in order on Node 26 (`.nvmrc`) before you hand work over. CI runs the 
 npm ci --ignore-scripts
 npm run typecheck
 npm run lint
+npm run konsistent
 npm test
 npm run check:dupes
 npm run knip
@@ -34,7 +35,7 @@ A regtest build accepts any http or https API URL, placeholder hosts included: i
 Everything runs in the browser. A server feature breaks the export: route handlers, middleware, server actions, `cookies()`, `headers()`.
 
 - Response headers and the CSP come from `scripts/postbuild.mjs`, which writes `_headers` after each build. The policy lives in `scripts/csp.mjs`.
-- Chain RPC hosts, the regtest Via node included, are defined in `src/lib/wagmi/chains.ts`, backend and Bitcoin API hosts in `src/services/endpoints.ts`. The CSP reads both files: change a URL there.
+- Chain RPC hosts, the regtest Via node included, are defined in `src/lib/networks.ts`, backend and Bitcoin API hosts in `src/services/endpoints.ts`. The CSP reads both files: change a URL there.
 - The WalletConnect origins are a list in `scripts/csp.mjs`. An origin from any other source needs an entry in that file.
 - After you change a URL, run `npm run check:hosts`. It fails when a host no longer resolves, and needs network access. It skips IP addresses and localhost names.
 - The CSP is Report-Only. After `npm run preview`, read the browser console for violations.
@@ -52,8 +53,10 @@ Mark a deliberate copy with `// jscpd:ignore-start <reason>` and `// jscpd:ignor
 
 ## Audits
 
+`npm run lint` is Oxlint (`.oxlintrc.json`). Its import rules keep `utils`, `lib` and `services` from importing components or the store, keep hooks from importing components, and keep ethers and via-ethers inside `src/services/bridge/withdraw.ts`, which pages load only when a Bitcoin Withdrawal is submitted.
+
 - `npm run knip`: unused files, exports and dependencies (`knip.jsonc`). It is a gate.
-- `npm run konsistent`: naming and export conventions (`konsistent.json`).
+- `npm run konsistent`: naming and export conventions, no barrel or value re-export file (`konsistent.json`). It is a gate.
 - `npm run health`: jscpd's health score. It reports and never fails.
 
 A finding is a question for the user: fix the code, or change the rule.

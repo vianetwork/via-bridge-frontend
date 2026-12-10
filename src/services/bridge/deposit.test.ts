@@ -8,11 +8,10 @@ import { executeBitcoinDeposit } from "./deposit";
 const { broadcast, getUTXOs } = vi.hoisted(() => ({ broadcast: vi.fn(), getUTXOs: vi.fn() }));
 vi.mock("@/services/config", () => ({ BRIDGE_CONFIG: { defaultNetwork: "testnet4", maxFeeRate: 5, addresses: { testnet4: "tb1qbridge" } } }));
 vi.mock("@/services/bitcoin/utxo", () => ({ getUTXOs }));
+vi.mock("@/services/bitcoin/esplora", () => ({ fetchDepositFeeRate: async () => 1n, broadcastTransaction: broadcast }));
 vi.mock("@/services/bitcoin/transaction", () => ({
-  fetchDepositFeeRate: async () => 1n,
   buildDepositTransaction: () => ({ tx: {}, psbtBase64: "cHNidP8=", inputCount: 1, fee: 1n }),
   finalizeSignedDeposit: () => ({ rawTx: "00", txId: TXID }),
-  broadcastTransaction: broadcast,
 }));
 
 const TXID = "ab".repeat(32);

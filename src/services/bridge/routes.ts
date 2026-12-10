@@ -1,48 +1,13 @@
-import {BridgeRoute} from './types';
-import {NETWORKS} from "@/services/bridge/networks";
+import type { BridgeRoute, Direction } from './types';
+import { NETWORK } from "@/services/config";
 import {TOKENS} from "@/services/bridge/tokens";
 
-/**
- * All supported bridge routes
- * 
- * Defines available paths for bridging tokens between networks.
- * Each route specifies source network, destination network, token, and direction.
- * 
- * **Route Types:**
- * - **Deposit**: Bitcoin → Via Network (locks BTC, mints on Via)
- * - **Withdraw**: Via Network → Bitcoin (burns on Via, unlocks BTC)
- * 
- * **Available Routes:**
- * - `bitcoin-testnet4-to-via-testnet` - Deposit BTC from Bitcoin Testnet4 to Via Testnet (enabled)
- * - `via-testnet-to-bitcoin-testnet4` - Withdraw BTC from Via Testnet to Bitcoin Testnet4 (enabled)
- * 
- * **Data Sources: **
- * - Networks: {@link NETWORKS}
- * - Tokens: {@link TOKENS}
- * 
- * @example
- * ```typescript
- * // Find available deposit routes
- * const depositRoutes = BRIDGE_ROUTES.filter(r => r.direction === 'deposit' && r.enabled);
- * ```
- * 
- * @example
- * ```typescript
- * // Get route by ID
- * const route = BRIDGE_ROUTES.find(r => r.id === 'bitcoin-testnet4-to-via-testnet');
- * console.log(route?.fromNetwork.displayName); // "Testnet4"
- * console.log(route?.toNetwork.displayName); // "Via Network Sepolia"
- * ```
- * 
- * @see {@link BridgeRoute} for route type definition
- * @see {@link NETWORKS} for network definitions
- * @see {@link TOKENS} for token definitions
- */
+/** Routes between networks of this build. `GetCurrentRoute` picks enabled one. */
 const BRIDGE_ROUTES: BridgeRoute[] = [
   {
     id: 'bitcoin-testnet4-to-via-testnet',
-    fromNetwork: NETWORKS.BITCOIN_TESTNET4,
-    toNetwork: NETWORKS.VIA_TESTNET,
+    fromNetwork: NETWORK.bitcoin,
+    toNetwork: NETWORK.via,
     token: TOKENS.BTC,
     direction: "deposit",
     enabled: true
@@ -50,24 +15,24 @@ const BRIDGE_ROUTES: BridgeRoute[] = [
   },
   {
     id: 'via-testnet-to-bitcoin-testnet4',
-    fromNetwork: NETWORKS.VIA_TESTNET,
-    toNetwork: NETWORKS.BITCOIN_TESTNET4,
+    fromNetwork: NETWORK.via,
+    toNetwork: NETWORK.bitcoin,
     token: TOKENS.BTC,
     direction: "withdraw",
     enabled: true,
   },
   {
     id: 'usdc-ethereum-sepolia-to-via-testnet',
-    fromNetwork: NETWORKS.ETHEREUM_SEPOLIA,
-    toNetwork: NETWORKS.VIA_TESTNET,
+    fromNetwork: NETWORK.ethereum,
+    toNetwork: NETWORK.via,
     token: TOKENS.USDC,
     direction: 'deposit',
     enabled: true,
   },
   {
     id: 'usdc-via-testnet-to-ethereum-sepolia',
-    fromNetwork: NETWORKS.VIA_TESTNET,
-    toNetwork: NETWORKS.ETHEREUM_SEPOLIA,
+    fromNetwork: NETWORK.via,
+    toNetwork: NETWORK.ethereum,
     token: TOKENS.USDC,
     direction: 'withdraw',
     enabled: true,
@@ -93,10 +58,10 @@ type BridgeType = 'bitcoin' | 'ethereum';
  * const usdtRoute = GetCurrentRoute('deposit', 'ethereum', 'USDT');
  * ```
  */
-export function GetCurrentRoute(direction: 'deposit' | 'withdraw', bridgeType: BridgeType = 'bitcoin', token?: string): BridgeRoute {
+export function GetCurrentRoute(direction: Direction, bridgeType: BridgeType = 'bitcoin', token?: string): BridgeRoute {
 
-  const bridgeNetworkId = bridgeType === 'bitcoin' ? NETWORKS.BITCOIN_TESTNET4.id : NETWORKS.ETHEREUM_SEPOLIA.id;
-  const viaNetworkId = NETWORKS.VIA_TESTNET.id;
+  const bridgeNetworkId = NETWORK[bridgeType].id;
+  const viaNetworkId = NETWORK.via.id;
 
   const tokenSymbol = token ?? (bridgeType === 'bitcoin' ? TOKENS.BTC.symbol : TOKENS.USDC.symbol);
 
