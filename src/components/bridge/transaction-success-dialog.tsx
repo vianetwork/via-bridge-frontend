@@ -10,7 +10,8 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import type { TransactionResult } from "@/services/bridge/sent-transfer";
+import { transactionExplorerUrl } from "@/lib/networks";
+import type { SentTransfer } from "@/services/bridge/sent-transfer";
 
 interface TransactionSuccessDialogProps {
   /** Whether the dialog is open */
@@ -18,28 +19,12 @@ interface TransactionSuccessDialogProps {
   /** Callback when dialog open state changes */
   onOpenChange: (open: boolean) => void;
   /** The transaction result to display */
-  result: TransactionResult | null;
+  result: SentTransfer | null;
   /** Callback when user wants to make another transaction */
   onReset: () => void;
 }
 
-/**
- * Dialog component to display successful transaction details
- *
- * Uses shadcn/ui Dialog for consistent styling and accessibility.
- * Shows transaction hash, explorer link, and action buttons.
- * Supports multiple token types (BTC, USDC, USDT, etc.) via tokenSymbol.
- *
- * @example
- * ```tsx
- * <TransactionSuccessDialog
- *   open={successResult !== null}
- *   onOpenChange={(open) => !open && handleReset()}
- *   result={successResult}
- *   onReset={handleReset}
- * />
- * ```
- */
+/** Transfer that was submitted to its source network: what was sent, its hash, and where to follow it. */
 export function TransactionSuccessDialog({
   open,
   onOpenChange,
@@ -48,11 +33,9 @@ export function TransactionSuccessDialog({
 }: TransactionSuccessDialogProps) {
   if (!result) return null;
 
-  const { txHash, explorerUrl, type, amount, tokenSymbol, sourceNetworkName, destinationNetworkName } = result;
-  const isDeposit = type === "deposit";
-  const sourceNetwork = sourceNetworkName || (isDeposit ? "Bitcoin" : "VIA");
-  const destinationNetwork = destinationNetworkName || (isDeposit ? "VIA" : "Bitcoin");
-  const destinationIsBitcoin = destinationNetwork.toLowerCase().includes("bitcoin");
+  const { route, amount, symbol: tokenSymbol, hash: txHash, savedOnDevice } = result;
+  const isDeposit = route.direction === "deposit";
+  const explorerUrl = transactionExplorerUrl(route.fromNetwork, txHash);
 
   const handleMakeAnother = () => {
     onReset();
@@ -74,8 +57,8 @@ export function TransactionSuccessDialog({
 
           <DialogDescription className="text-sm">
             Your {isDeposit ? "deposit" : "withdrawal"} of {amount} {tokenSymbol} has been submitted
-            to the {sourceNetwork} network and is being processed.
-            {destinationIsBitcoin && ` Receiving ${tokenSymbol} on the ${destinationNetwork} network can take up to 24 hours.`}
+            to the {route.fromNetwork.displayName} network and is being processed.
+            {route.toNetwork.type === "bitcoin" && ` Receiving ${tokenSymbol} on the ${route.toNetwork.displayName} network can take up to 24 hours.`}
           </DialogDescription>
         </DialogHeader>
 
@@ -98,6 +81,7 @@ export function TransactionSuccessDialog({
           <p className="font-mono text-xs bg-background/80 p-3 rounded-md break-all select-all text-muted-foreground">
             {txHash}
           </p>
+          {!savedOnDevice && <p className="text-xs text-amber-700">History could not be saved on this device. Keep this hash to find the transfer later.</p>}
         </div>
 
         {/* Action Buttons */}

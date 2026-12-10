@@ -80,11 +80,18 @@ const chainNode = custom({
       return sent && { hash, from: sent.from, nonce: `0x${sent.nonce.toString(16)}`, to: VAULT, value: "0x0", gas: "0x1", input: sent.input ?? "0x", type: "0x0", gasPrice: "0x1", blockHash: null, blockNumber: receipts.has(hash) ? "0x1" : null, transactionIndex: null, v: "0x1b", r: "0x1", s: "0x1" };
     };
     if (method === "eth_getTransactionByHash") return asRpc(hash) ?? null;
-    // Mined count: one past highest filled nonce slot of sender.
+    // Mined count: one past sender's highest filled slot. Nonce n is mined in block n + 1: count at block b is at most b.
     if (method === "eth_getTransactionCount") {
       if (minedCount !== undefined) return `0x${minedCount.toString(16)}`;
       const nonces = [...slots.keys()].filter((key) => key.startsWith(`${hash.toLowerCase()}:`)).map((key) => Number(key.split(":")[1]));
-      return `0x${(nonces.length ? Math.max(...nonces) + 1 : 0).toString(16)}`;
+      const count = nonces.length ? Math.max(...nonces) + 1 : 0;
+      const tag = String(params?.[1]);
+      return `0x${(tag.startsWith("0x") ? Math.min(count, Number(tag)) : count).toString(16)}`;
+    }
+    if (method === "eth_getBlockByNumber") {
+      const nonce = Number(hash) - 1;
+      const mined = [...slots].filter(([key]) => Number(key.split(":")[1]) === nonce).flatMap(([, found]) => asRpc(found) ?? []);
+      return { number: hash, hash: `0x${"00".repeat(32)}`, parentHash: `0x${"00".repeat(32)}`, timestamp: "0x1", transactions: mined, logsBloom: null, nonce: null, baseFeePerGas: null, difficulty: "0x0", extraData: "0x", gasLimit: "0x1", gasUsed: "0x1", miner: VAULT, mixHash: `0x${"00".repeat(32)}`, receiptsRoot: `0x${"00".repeat(32)}`, sha3Uncles: `0x${"00".repeat(32)}`, size: "0x1", stateRoot: `0x${"00".repeat(32)}`, totalDifficulty: null, transactionsRoot: `0x${"00".repeat(32)}`, uncles: [] };
     }
     if (method === "eth_getTransactionBySenderAndNonce") {
       if (!slotLookup) throw new MethodNotFoundRpcError(new Error("Method not found"));
@@ -176,16 +183,25 @@ describe("a USDC withdrawal sent before the page was reloaded", () => {
     await shows(() => expect(listed()).toEqual([SENT]));
   });
 
-  it("stays listed when the node no longer knows it and cannot look up its nonce", async () => {
+  it("stays listed when the block search on a node without nonce lookup names no transaction", async () => {
+    slotLookup = false;
+    slots.set(`${SENDER}:4`, SPED_UP);
+    save({ type: "withdraw", chainId: VIA, hash: SENT, from: SENDER, symbol: "USDC", sent: { nonce: 4, to: VAULT, input: CALL, value: "0" } });
+    await load(SENDER_VIEW);
+    await shows(() => expect(rpcCalls).toContain("eth_getBlockByNumber"));
+    await settle();
+    expect(listed()).toEqual([SENT]);
+  });
+
+  it("moves to its speed-up, mined before the reload, on a node that cannot look up its nonce", async () => {
     slotLookup = false;
     slots.set(`${SENDER}:4`, SPED_UP);
     transactions.set(SPED_UP, { from: SENDER, nonce: 4, input: CALL });
     receipts.set(SPED_UP, { status: "0x1" });
     save({ type: "withdraw", chainId: VIA, hash: SENT, from: SENDER, symbol: "USDC", sent: { nonce: 4, to: VAULT, input: CALL, value: "0" } });
     await load(SENDER_VIEW);
-    await shows(() => expect(rpcCalls).toContain("eth_getTransactionBySenderAndNonce"));
-    await settle();
-    expect(listed()).toEqual([SENT]);
+    await shows(() => expect(listed()).toEqual([SPED_UP]));
+    expect(rpcCalls).toContain("eth_getBlockByNumber");
   });
 
   it("is not shown to another account", async () => {
@@ -236,9 +252,11 @@ describe("a Claim sent before the page was reloaded", () => {
     await shows(() => expect(stored()).toBe(0));
   });
 
-  it("is removed once its nonce went to another transaction on a node that cannot name it", async () => {
+  it("is removed once its nonce went to a transaction without the vault's claim event, found block by block", async () => {
     slotLookup = false;
     slots.set(`${SENDER}:3`, SPED_UP);
+    transactions.set(SPED_UP, { from: SENDER, nonce: 3, input: "0x" });
+    receipts.set(SPED_UP, { status: "0x1", logs: [] });
     await load(view);
     await shows(() => expect(stored()).toBe(0));
   });
@@ -361,6 +379,15 @@ describe("a USDC deposit sped up in the wallet before the page was reloaded", ()
     await load(view);
     await shows(() => expect(listed()).toEqual([SPED_UP]));
     expect(stored()).toBe(1);
+  });
+
+  it("stays listed when its nonce is used but the node names no transaction in that slot", async () => {
+    slots.clear();
+    minedCount = 5;
+    await load(view);
+    await shows(() => expect(rpcCalls).toContain("eth_getTransactionBySenderAndNonce"));
+    await settle();
+    expect(listed()).toEqual([SENT]);
   });
 
   it("is removed when its nonce went to a transaction with other calldata", async () => {

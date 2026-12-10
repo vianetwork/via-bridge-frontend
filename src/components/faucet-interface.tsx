@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle, Droplets, Shield } from "lucide-react";
 import { isAddress } from "viem";
 import { useConnection } from "wagmi";
@@ -22,6 +22,7 @@ const POLL_MS = 10_000;
 // Six reads, ten seconds apart: about minute. Read that fails counts as one and does not end wait.
 const MAX_READS = 6;
 const ALTCHA_CHALLENGE_URL = `${API_BASE_URL}/faucet/altcha-challenge`;
+const MUTATION_KEY = ["faucet"];
 
 export default function FaucetInterface() {
   const { address: walletAddress } = useConnection();
@@ -33,6 +34,7 @@ export default function FaucetInterface() {
   const address = typedAddress ?? walletAddress ?? "";
 
   const request = useMutation({
+    mutationKey: MUTATION_KEY,
     mutationFn: ({ address, token }: { address: string; token: string }) => requestFaucetFunds(address, token),
     // Captcha proof is good for one request.
     onSettled: () => {
@@ -48,21 +50,25 @@ export default function FaucetInterface() {
     queryFn: requested ? ({ signal }) => getTransactionHash(requested, signal) : skipToken,
     retry: false,
     refetchOnWindowFocus: false,
+    // Result also arrives while tab is in background.
+    refetchIntervalInBackground: true,
     refetchInterval: (query) => (query.state.data || query.state.dataUpdateCount + query.state.errorUpdateCount >= MAX_READS ? false : POLL_MS),
   });
   const reads = queryClient.getQueryState(statusKey);
   const gaveUp = requested !== undefined && !status.data && !status.isFetching && (reads?.dataUpdateCount ?? 0) + (reads?.errorUpdateCount ?? 0) >= MAX_READS;
 
-  // Result belongs to address it was requested for: after wallet switches account, nothing of it is shown.
-  const forShownAddress = request.variables?.address === address;
-  const txHash = requested && forShownAddress ? status.data : undefined;
-  const isLoading = request.isPending || (requested !== undefined && !status.data && !gaveUp);
-  const failure = request.error?.message ?? (gaveUp ? "Transaction not found after 1 minute. Please check your wallet for balance updates." : undefined);
-  const error = forShownAddress ? failure : undefined;
+  // Result stays on screen, whatever field says now: it names address it was requested for.
+  const txHash = requested ? status.data : undefined;
+  // Request of earlier mount runs in shared cache: button shows it, as click is refused.
+  const running = useIsMutating({ mutationKey: MUTATION_KEY, exact: true }) > 0;
+  const isLoading = running || (requested !== undefined && !status.data && !gaveUp);
+  const error = request.error?.message ?? (gaveUp ? "Transaction not found after 1 minute. Please check your wallet for balance updates." : undefined);
   const isValid = isAddress(address);
 
   const handleRequestFunds = () => {
-    if (altchaState.token) request.mutate({ address, token: altchaState.token });
+    // Cache, not render state: second click before next render, or request of earlier mount, counts too.
+    if (!altchaState.token || queryClient.isMutating({ mutationKey: MUTATION_KEY, exact: true }) > 0) return;
+    request.mutate({ address, token: altchaState.token });
   };
 
   return (
@@ -92,9 +98,8 @@ export default function FaucetInterface() {
                     placeholder="0x..."
                     value={address}
                     onChange={(e) => {
-                      setTypedAddress(e.target.value);
-                      // Result shown belongs to address it was requested for.
-                      request.reset();
+                      // Wallet's address counts as not typed: field then follows wallet to its next account.
+                      setTypedAddress(e.target.value.toLowerCase() === walletAddress.toLowerCase() ? null : e.target.value);
                     }}
                     className={address && !isValid ? 'border-red-500' : ''}
                   />
@@ -109,7 +114,7 @@ export default function FaucetInterface() {
                   <CheckCircle className="h-4 w-4 shrink-0" />
                   <AlertDescription className="flex-1">
                     <div className="space-y-2">
-                        <p>Funds are sent successfully with <a
+                        <p className="break-all">Funds are sent to {requested} with <a
                           href={transactionExplorerUrl(NETWORK.via, txHash)}
                           target="_blank"
                           rel="noopener noreferrer"
@@ -126,7 +131,7 @@ export default function FaucetInterface() {
                 <Alert className="border-red-200 bg-red-50">
                   <AlertDescription className="text-red-800">
                     <div className="space-y-2">
-                      <p className="font-medium">Request Failed</p>
+                      <p className="font-medium break-all">Request for {request.variables?.address} failed</p>
                       <p className="text-sm">{error}</p>
                     </div>
                   </AlertDescription>

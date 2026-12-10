@@ -44,7 +44,6 @@ next-env.d.ts
 # agent skills, fetched by `npm run skills`
 /.agents/skills/
 /.claude/skills/
-/skills-lock.json
 
 # Local plans, tickets and research (never committed)
 docs/donors.md

@@ -18,7 +18,9 @@ export async function requestFaucetFunds(address: string, altchaToken: string): 
   let answer: FaucetResponse;
   try {
     // Deployed backend reads both values from query string.
-    ({ data: answer } = await axios.post<FaucetResponse>(`${API_BASE_URL}/faucet/request-tokens`, null, { params: { address, altchaToken } }));
+    // Deadline ends POST that never answers: its pending state would lock faucet button on every later visit.
+    const signal = AbortSignal.timeout(30_000);
+    ({ data: answer } = await axios.post<FaucetResponse>(`${API_BASE_URL}/faucet/request-tokens`, null, { params: { address, altchaToken }, signal }));
   } catch (error) {
     console.error("Faucet request failed", logged(error));
     const refusal = isAxiosError<FaucetResponse>(error) ? error.response?.data : undefined;

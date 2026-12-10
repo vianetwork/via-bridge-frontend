@@ -42,6 +42,22 @@ describe("saved transfers", () => {
     expect(keys()).toHaveLength(1);
   });
 
+  it("counts a move as saved when the history watcher moved the row first", () => {
+    const rows = savedRowsOf(VIA, (hash) => ({ ...row, hash }));
+    rows.add(OLD);
+    store().update(VIA, OLD, { hash: NEW });
+    expect(rows.move(OLD, NEW)).toBe(true);
+  });
+
+  it("reports a move storage refused as not saved", () => {
+    const rows = savedRowsOf(VIA, (hash) => ({ ...row, hash }));
+    rows.add(OLD);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+      throw new Error("quota");
+    });
+    expect(rows.move(OLD, NEW)).toBe(false);
+  });
+
   it("does not write back a row another tab removed meanwhile", () => {
     store().add(row);
     localStorage.removeItem(keys()[0]);

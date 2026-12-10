@@ -6,13 +6,12 @@ import { useConfig, useConnection, useReadContract } from "wagmi";
 import { useSwitchNetwork } from "@/hooks/use-switch-network";
 import { useRecipientWallet } from "@/hooks/use-recipient-wallet";
 import type { Direction, TransferReview, TransferSummary } from "@/services/bridge/types";
-import type { TransactionResult } from "@/services/bridge/sent-transfer";
 import { useTransfer } from "@/hooks/use-transfer";
 import { depositRefusal, formatDown, useVaultQuote, type Read } from "@/hooks/use-vault-quote";
-import { EthereumSepolia, transactionExplorerUrl, ViaTestnet } from "@/lib/networks";
+import { EthereumSepolia, ViaTestnet } from "@/lib/networks";
 import { createSendAttempt, type ReviewedWallet } from "@/lib/wallet/send-attempt";
 import { GetCurrentRoute } from "@/services/bridge/routes";
-import { TransferUnconfirmedError, trackSentTransfer } from "@/services/bridge/sent-transfer";
+import { trackSentTransfer, unconfirmedLink, type SentTransfer } from "@/services/bridge/sent-transfer";
 import type { BridgeRoute, TokenInfo } from "@/services/bridge/types";
 import { getAssetAddress, SUPPORTED_ASSETS, type SupportedAsset } from "@/services/ethereum/config";
 import { executeEthereumDeposit, executeEthereumWithdrawal } from "@/services/ethereum/execute";
@@ -90,14 +89,14 @@ export function useEthereumBridgeForm() {
 
   const source = { isConnected: evm.address !== undefined, isCorrectNetwork: evm.chainId === sourceChainId };
 
-  const transfer = useTransfer(async ({ route, asset, isYield, draft, units, decimals, unit, recipient, wallet }: Submitted, { signal, report }): Promise<TransactionResult> => {
+  const transfer = useTransfer(async ({ route, asset, isYield, draft, units, decimals, unit, recipient, wallet }: Submitted, { signal, report }): Promise<SentTransfer> => {
     const deposit = route.direction === "deposit";
     const chainId = deposit ? EthereumSepolia.id : ViaTestnet.id;
     const rows = savedRowsOf(chainId, (hash) => ({ type: route.direction, chainId, hash, from: wallet.address, amount: formatUnits(units, decimals), symbol: unit }));
-    const { txHash } = await trackSentTransfer(rows, async (onSent) => {
+    const { txHash, savedOnDevice } = await trackSentTransfer(route.fromNetwork, rows, async (onSent, onDispatch) => {
       const attempt = await createSendAttempt({ config, chainId, signal, reviewed: wallet });
       try {
-        const context = { config, attempt, chainId, report, onSent, onTransaction: rows.learn };
+        const context = { config, attempt, chainId, report, onSent, onDispatch, onTransaction: rows.learn };
         const receipt = deposit
           ? await executeEthereumDeposit(context, {
               token: getAddress(getAssetAddress(asset)),
@@ -111,15 +110,7 @@ export function useEthereumBridgeForm() {
         attempt.release();
       }
     });
-    return {
-      txHash,
-      explorerUrl: transactionExplorerUrl(route.fromNetwork, txHash),
-      type: route.direction,
-      amount: draft,
-      tokenSymbol: unit,
-      sourceNetworkName: route.fromNetwork.displayName,
-      destinationNetworkName: route.toNetwork.displayName,
-    };
+    return { route, amount: draft, symbol: unit, hash: txHash, savedOnDevice };
   });
 
   const receive = ((): string => {
@@ -150,7 +141,7 @@ export function useEthereumBridgeForm() {
     // A Withdrawal is sent without estimate: its payout is set later on Ethereum.
     return isYieldEnabled && isDeposit ? depositRefusal(estimate) : "";
   })();
-  const canSubmit = validationMessage === "" && units !== undefined && decimals !== undefined && !transfer.isPending;
+  const canSubmit = validationMessage === "" && units !== undefined && decimals !== undefined && !transfer.isPending && !transfer.blocked;
 
   const resetForm = () => {
     if (transfer.isPending) return;
@@ -216,8 +207,7 @@ export function useEthereumBridgeForm() {
     },
     transfer,
     /** Explorer page of transfer that was sent with unknown outcome. */
-    sentExplorerUrl:
-      transfer.error instanceof TransferUnconfirmedError && transfer.submitted ? transactionExplorerUrl(transfer.submitted.route.fromNetwork, transfer.error.txHash) : undefined,
+    sentExplorerUrl: unconfirmedLink(transfer.error, transfer.submitted?.route),
     resetForm,
     isClaimModalOpen,
     setClaimModalOpen,

@@ -10,7 +10,7 @@ import { TransferFailedError } from "@/services/bridge/sent-transfer";
 import { BRIDGE_CONFIG, NETWORK } from "@/services/config";
 import { bitcoinTransactionStatus, broadcastWindowMs } from "@/services/bitcoin/esplora";
 import { BitcoinNetwork } from "@/services/bitcoin/types";
-import { assertClaimed, confirmTransfer, isDropped } from "@/services/ethereum/execute";
+import { assertClaimed, confirmTransfer, isDropped, transactionByNonce } from "@/services/ethereum/execute";
 import { fetchEthUserTransactions, fetchUserTransactions, mapApiTransactionsToAppFormat, mapEthApiTransactionsToAppFormat } from "@/services/api/transactions";
 import { isBitcoinTransaction, sentOf, useTransactionStore, type SavedRow, type SentTransaction } from "@/store/transaction-store";
 import type { Transaction } from "@/services/api/transactions";
@@ -89,15 +89,15 @@ async function learnSent(config: ReturnType<typeof useConfig>, row: { chainId: n
   return sent;
 }
 
-/** Hash of transaction mined in sender's nonce slot. Node without that lookup gives none, other failures throw. */
+/** Transaction mined in sender's nonce slot. Node without that lookup is searched block by block, other failures throw. */
 async function transactionInSlot(config: ReturnType<typeof useConfig>, chainId: number, sender: `0x${string}`, nonce: number) {
-  // Adapted from viem's nonce-slot lookup (empty slot also gives none, as nonce is consumed, and other errors throw):
-  // https://github.com/wevm/viem/blob/69dbd46e411e2a6ac7623cf49a799af309e272d8/src/actions/public/waitForTransactionReceipt.ts#L458-L474
-  const found = await getTransaction(config.getClient({ chainId }), { sender, nonce }).catch((error: unknown) => {
-    if (error instanceof MethodNotFoundRpcError || error instanceof MethodNotSupportedRpcError || error instanceof TransactionNotFoundError) return undefined;
+  // Adapted from viem's nonce-slot lookup (node without it searched by block, empty slot gives none, other errors throw):
+  // https://github.com/wevm/viem/blob/419c43c4b6a892894698ec8bdd8d642422515f20/src/actions/public/waitForTransactionReceipt.ts#L458-L474
+  return getTransaction(config.getClient({ chainId }), { sender, nonce }).catch((error: unknown) => {
+    if (error instanceof MethodNotFoundRpcError || error instanceof MethodNotSupportedRpcError) return transactionByNonce(config, chainId, sender, nonce);
+    if (error instanceof TransactionNotFoundError) return undefined;
     throw error;
   });
-  return found?.hash;
 }
 
 type Outcome = "confirmed" | "failed" | "pending";
@@ -142,13 +142,18 @@ function useSentTransferOutcomes(saved: SavedRow[]): void {
           const claim = row.type === "claim" ? row.claim : undefined;
           try {
             const sent = await learnSent(config, { ...row, chainId });
-            // viem looks up nonce only once node forgets first hash: node that holds it would leave Claim locked.
-            // Claim then confirms by transaction in its nonce slot: vault's event in that receipt is proof, not matching fields.
-            const dropped = claim && sent && (await isDropped(config, chainId, { hash: hash as `0x${string}`, from: row.from, nonce: sent.nonce }));
+            // Dropped row confirms by transaction in its nonce slot. viem looks up nonce only once node forgets first hash,
+            // and on node without that lookup (Via) it misses replacement mined before its wait began.
+            const dropped = sent && (await isDropped(config, chainId, { hash: hash as `0x${string}`, from: row.from, nonce: sent.nonce }));
             const slot = dropped ? await transactionInSlot(config, chainId, row.from, sent.nonce) : undefined;
-            if (dropped && !slot) throw new TransferFailedError("The claim's nonce went to another transaction.");
+            // Empty answer ends Claim only: vault decides it. Withdrawal may be listed by Receiver alone: it stays.
+            if (dropped && !slot) throw claim ? new TransferFailedError("The claim's nonce went to another transaction.") : new Error("The transaction in this nonce slot was not found");
+            // viem's "repriced": same target, value and calldata is same transfer. Claim is proven by its receipt instead.
+            if (slot && sent && !claim && !(slot.to && sent.to && isAddressEqual(slot.to, sent.to) && slot.input === sent.input && slot.value === BigInt(sent.value))) {
+              throw new TransferFailedError("The transaction was cancelled or replaced in your wallet and was not sent as reviewed.");
+            }
             const replacement = !slot && sent ? { ...sent, from: row.from, value: BigInt(sent.value) } : undefined;
-            const receipt = await confirmTransfer(config, chainId, slot ?? (hash as `0x${string}`), { signal, replacement, provenByEvents: claim !== undefined });
+            const receipt = await confirmTransfer(config, chainId, slot?.hash ?? (hash as `0x${string}`), { signal, replacement, provenByEvents: claim !== undefined });
             // Checked before row moves: a sped-up Claim without vault's event fails under hash row is still saved at.
             if (claim) assertClaimed(receipt, { key: { chainId, vault: getAddress(claim.vault), payloadHash: claim.payloadHash as `0x${string}` }, receiver: getAddress(claim.receiver), shares: BigInt(claim.shares) });
             update(chainId, hash, claim ? { hash: receipt.transactionHash, claimed: true } : { hash: receipt.transactionHash });

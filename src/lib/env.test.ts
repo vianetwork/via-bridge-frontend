@@ -57,8 +57,36 @@ describe("envSchema", () => {
     },
   );
 
-  it("refuses an empty WalletConnect id", () => {
-    expect(issues({ ...real, NEXT_PUBLIC_WALLETCONNECT_ID: "" })).toEqual([expect.stringContaining("Missing WalletConnect Project ID")]);
+  it.each(["", "   "])("refuses the blank WalletConnect id %j", (id) => {
+    expect(issues({ ...real, NEXT_PUBLIC_WALLETCONNECT_ID: id })).toEqual([expect.stringContaining("Missing WalletConnect Project ID")]);
+  });
+
+  it.each(["YOUR_PROJECT_ID", "{YOUR_PROJECT_ID}", "<project-id>", "...", "abc def"])(
+    "refuses the template WalletConnect id %s, also in a smoke build",
+    (id) => {
+      for (const script of [undefined, "build:smoke"]) {
+        expect(issues({ ...real, NEXT_PUBLIC_WALLETCONNECT_ID: id }, script)).toEqual([expect.stringContaining("must be letters and digits")]);
+      }
+    },
+  );
+
+  it("refuses the placeholder WalletConnect id in any letter case outside a smoke build", () => {
+    expect(issues({ ...real, NEXT_PUBLIC_WALLETCONNECT_ID: "PLACEHOLDER" })).toEqual([expect.stringContaining("is a placeholder")]);
+  });
+
+  it("trims the WalletConnect id", () => {
+    expect(envSchema().parse({ ...real, NEXT_PUBLIC_WALLETCONNECT_ID: " abc123 \n" }).NEXT_PUBLIC_WALLETCONNECT_ID).toBe("abc123");
+  });
+
+  it("checks the fee URL like the API URL, and leaves it unset when absent", () => {
+    const feeUrl = (NEXT_PUBLIC_FEE_ESTIMATION_URL: string, NEXT_PUBLIC_NETWORK = "testnet4", script?: string) =>
+      issues({ ...real, NEXT_PUBLIC_NETWORK, NEXT_PUBLIC_FEE_ESTIMATION_URL }, script);
+    expect(feeUrl(LOCAL_URLS[0])).toEqual([expect.stringMatching(/^NEXT_PUBLIC_FEE_ESTIMATION_URL: .*local or placeholder host/)]);
+    expect(feeUrl("not-a-url")).toEqual([expect.stringContaining("NEXT_PUBLIC_FEE_ESTIMATION_URL must be an http or https URL")]);
+    expect(feeUrl(LOCAL_URLS[0], "regtest")).toEqual([]);
+    expect(feeUrl("https://fees.example.invalid", "testnet4", "build:smoke")).toEqual([]);
+    expect(feeUrl("https://fees.testnet.vianetwork.xyz")).toEqual([]);
+    expect(envSchema().parse(real)).not.toHaveProperty("NEXT_PUBLIC_FEE_ESTIMATION_URL");
   });
 
   it("refuses a regtest build on the deploy path and accepts testnet4 there", () => {

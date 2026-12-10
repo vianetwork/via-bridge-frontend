@@ -20,7 +20,10 @@ const ROW = "flex w-full items-center gap-4 rounded-lg border border-slate-200 b
 /** Lists wallets wagmi found in browser, WalletConnect, and Xverse for Bitcoin. Mounted once, in provider. */
 export function ConnectDialog() {
   const { open, setOpen } = useConnectDialog();
-  const connectors = useConnectors();
+  // WalletConnect has separate row below. Configured at startup after earlier use, its connector is reused there.
+  const all = useConnectors();
+  const connectors = all.filter((connector) => connector.type !== "walletConnect");
+  const walletConnect = all.find((connector) => connector.type === "walletConnect");
   const { mutate: connect, isPending, error, reset } = useConnect();
   const bitcoin = useBitcoinWallet();
   useConnectionEffect({ onConnect: () => setOpen(false) });
@@ -47,7 +50,7 @@ export function ConnectDialog() {
               <span className="font-semibold text-slate-900">{connector.name}</span>
             </button>
           ))}
-          <button type="button" className={ROW} disabled={isPending} onClick={() => connect({ connector: walletConnectConnector() })}>
+          <button type="button" className={ROW} disabled={isPending} onClick={() => connect({ connector: walletConnect ?? walletConnectConnector() })}>
             <Image src="/logos/wallets/walletconnect.svg" alt="" width={32} height={32} className="h-8 w-8 rounded-md" />
             <span>
               <span className="block font-semibold text-slate-900">WalletConnect</span>

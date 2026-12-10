@@ -147,7 +147,7 @@
                 "message": "ethers and via-ethers load only in the withdrawal writer, src/services/bridge/withdraw.ts."
               },
               {
-                "regex": "^(@/|(\\.\\./)+)components(/|$)",
+                "regex": "^(@/|(\\.{1,2}/)+)components(/|$)",
                 "message": "Hooks do not import components."
               }
             ]
@@ -171,7 +171,7 @@
                 "message": "ethers and via-ethers load only in the withdrawal writer, src/services/bridge/withdraw.ts."
               },
               {
-                "regex": "^(@/|(\\.\\./)+)(components|store)(/|$)",
+                "regex": "^(@/|(\\.{1,2}/)+)(components|store)(/|$)",
                 "message": "utils, lib and services import neither components nor the store."
               }
             ]
@@ -190,7 +190,7 @@
           {
             "patterns": [
               {
-                "regex": "^(@/|(\\.\\./)+)(components|store)(/|$)",
+                "regex": "^(@/|(\\.{1,2}/)+)(components|store)(/|$)",
                 "message": "utils, lib and services import neither components nor the store."
               }
             ]
