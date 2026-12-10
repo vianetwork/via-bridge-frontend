@@ -17,14 +17,14 @@ NEXT_PUBLIC_FEE_ESTIMATION_URL=       # optional, defaults to $NEXT_PUBLIC_API_U
 
 ## Builds
 
-| Command | What it does |
-|---|---|
-| `npm run build` | Strict build into `out/`, then writes `out/_headers`. Refuses missing or placeholder values. On testnet4 it also refuses a localhost, loopback or reserved example host. On regtest it accepts any http or https `NEXT_PUBLIC_API_URL`, local and placeholder hosts included. |
-| `npm run build:deploy` | The build `wrangler.jsonc` runs: strict build, testnet4 only, then the host check. |
-| `npm run build:smoke` | For CI: builds with fixture values into `out-smoke/`, which nothing publishes. |
-| `npm run preview` | `build:deploy`, then serves `out/` locally with wrangler. |
-| `npm run deploy` | `build:deploy`, then publishes `out/`. A regtest build is refused. |
-| `npm run check:hosts` | Fails when a host the app calls no longer resolves. Skips IP addresses and localhost names. |
+| Command                | What it does                                                                                                                                                                                                                                                                  |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run build`        | Strict build into `out/`, then writes `out/_headers`. Refuses missing or placeholder values. On testnet4 it also refuses a localhost, loopback or reserved example host. On regtest it accepts any http or https `NEXT_PUBLIC_API_URL`, local and placeholder hosts included. |
+| `npm run build:deploy` | The build `wrangler.jsonc` runs: strict build, testnet4 only, then the host check.                                                                                                                                                                                            |
+| `npm run build:smoke`  | For CI: builds with fixture values into `out-smoke/`, which nothing publishes.                                                                                                                                                                                                |
+| `npm run preview`      | `build:deploy`, then serves `out/` locally with wrangler.                                                                                                                                                                                                                     |
+| `npm run deploy`       | `build:deploy`, then publishes `out/`. A regtest build is refused.                                                                                                                                                                                                            |
+| `npm run check:hosts`  | Fails when a host the app calls no longer resolves. Skips IP addresses and localhost names.                                                                                                                                                                                   |
 
 `wrangler.jsonc` runs `npm run build:deploy` before every `wrangler deploy` and `wrangler dev`, also when wrangler is called directly.
 Before `npm run deploy`, run `npx wrangler login` as a member of the Cloudflare account that `wrangler.jsonc` pins.

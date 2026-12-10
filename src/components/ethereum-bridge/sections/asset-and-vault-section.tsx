@@ -17,8 +17,15 @@ interface AssetAndVaultSectionProps {
 }
 
 /** Selected asset's vault: its figures, a button that changes the asset, and the yield toggle. */
-export function AssetAndVaultSection({ selectedAssetSymbol, onSelectAsset, isYieldEnabled, onToggleYield, vault }: AssetAndVaultSectionProps) {
-  const asset = SUPPORTED_ASSETS.find((each) => each.symbol === selectedAssetSymbol) ?? SUPPORTED_ASSETS[0];
+export function AssetAndVaultSection({
+  selectedAssetSymbol,
+  onSelectAsset,
+  isYieldEnabled,
+  onToggleYield,
+  vault,
+}: AssetAndVaultSectionProps) {
+  const asset =
+    SUPPORTED_ASSETS.find((each) => each.symbol === selectedAssetSymbol) ?? SUPPORTED_ASSETS[0];
   const yieldToggleId = `yield-mode-${asset.symbol}`;
   return (
     <div className="px-8 mb-4">
@@ -35,7 +42,10 @@ export function AssetAndVaultSection({ selectedAssetSymbol, onSelectAsset, isYie
               selectedSymbol={selectedAssetSymbol}
               onSelect={onSelectAsset}
               trigger={
-                <button type="button" className="text-xs font-medium text-muted-foreground flex items-center gap-1 rounded px-1 hover:text-foreground focus-visible:ring-2 focus-visible:ring-blue-500">
+                <button
+                  type="button"
+                  className="text-xs font-medium text-muted-foreground flex items-center gap-1 rounded px-1 hover:text-foreground focus-visible:ring-2 focus-visible:ring-blue-500"
+                >
                   Change <ChevronDown className="h-3 w-3" aria-hidden />
                 </button>
               }
@@ -62,8 +72,16 @@ export function AssetAndVaultSection({ selectedAssetSymbol, onSelectAsset, isYie
             TVL: <span className="font-medium text-foreground">{vault.tvl}</span>
           </div>
           <div className="mt-3 pt-2 border-t border-border/40 flex items-center gap-2">
-            <Checkbox id={yieldToggleId} checked={!isYieldEnabled} onCheckedChange={(checked) => onToggleYield(checked !== true)} className="mt-0.5" />
-            <Label htmlFor={yieldToggleId} className="text-xs font-medium leading-none cursor-pointer">
+            <Checkbox
+              id={yieldToggleId}
+              checked={!isYieldEnabled}
+              onCheckedChange={(checked) => onToggleYield(checked !== true)}
+              className="mt-0.5"
+            />
+            <Label
+              htmlFor={yieldToggleId}
+              className="text-xs font-medium leading-none cursor-pointer"
+            >
               Normal bridging without yield
             </Label>
           </div>

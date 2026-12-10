@@ -10,7 +10,11 @@ import { useFeeEstimate } from "./use-fee-estimate";
 
 const get = vi.hoisted(() => {
   // Services read build's settings when they load.
-  Object.assign(process.env, { NEXT_PUBLIC_NETWORK: "testnet4", NEXT_PUBLIC_API_URL: "https://api.test.vianetwork.xyz", NEXT_PUBLIC_WALLETCONNECT_ID: "test" });
+  Object.assign(process.env, {
+    NEXT_PUBLIC_NETWORK: "testnet4",
+    NEXT_PUBLIC_API_URL: "https://api.test.vianetwork.xyz",
+    NEXT_PUBLIC_WALLETCONNECT_ID: "test",
+  });
   return vi.fn();
 });
 vi.mock("axios", async (importOriginal) => {
@@ -20,7 +24,11 @@ vi.mock("axios", async (importOriginal) => {
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 /** Via node: gas price in wei, or a failure. */
-const via: { gasPrice: bigint; fails: boolean; reads: number; hold?: Promise<void> } = { gasPrice: 120_000_000n, fails: false, reads: 0 };
+const via: { gasPrice: bigint; fails: boolean; reads: number; hold?: Promise<void> } = {
+  gasPrice: 120_000_000n,
+  fails: false,
+  reads: 0,
+};
 const node = custom({
   request: async ({ method }: { method: string }) => {
     if (method === "eth_chainId") return `0x${ViaTestnet.id.toString(16)}`;
@@ -31,12 +39,25 @@ const node = custom({
     return `0x${via.gasPrice.toString(16)}`;
   },
 });
-const config = createConfig({ chains: [ViaTestnet], transports: { [ViaTestnet.id]: node }, connectors: [], storage: null });
+const config = createConfig({
+  chains: [ViaTestnet],
+  transports: { [ViaTestnet.id]: node },
+  connectors: [],
+  storage: null,
+});
 
 let root: Root | undefined;
 let fee: ReturnType<typeof useFeeEstimate>;
 let queries: QueryClient;
-function Probe({ mode, sats, onRender }: { mode: "deposit" | "withdraw"; sats: bigint | undefined; onRender: (current: ReturnType<typeof useFeeEstimate>) => void }) {
+function Probe({
+  mode,
+  sats,
+  onRender,
+}: {
+  mode: "deposit" | "withdraw";
+  sats: bigint | undefined;
+  onRender: (current: ReturnType<typeof useFeeEstimate>) => void;
+}) {
   onRender(useFeeEstimate(mode, sats));
   return null;
 }
@@ -107,7 +128,9 @@ describe("Deposit fee", () => {
   it("is never guessed when the node cannot be read", async () => {
     via.fails = true;
     await show("deposit", 100_000n);
-    await shows(() => expect(fee).toEqual({ status: "error", stale: undefined, retry: expect.any(Function) }));
+    await shows(() =>
+      expect(fee).toEqual({ status: "error", stale: undefined, retry: expect.any(Function) }),
+    );
   });
 
   it("keeps the last fee only as stale when a refresh fails", async () => {
@@ -124,7 +147,10 @@ describe("Withdrawal fee", () => {
     get.mockResolvedValueOnce({ data: { success: true, data: 1200 } });
     await show("withdraw", 50_000n);
     await shows(() => expect(fee).toMatchObject({ status: "ready", sats: 1200n }));
-    expect(get).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ params: { amount: 50_000 } }));
+    expect(get).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ params: { amount: 50_000 } }),
+    );
     get.mockResolvedValueOnce({ data: { success: true, data: -1 } });
     await show("withdraw", 60_000n);
     await shows(() => expect(fee.status).toBe("error"));

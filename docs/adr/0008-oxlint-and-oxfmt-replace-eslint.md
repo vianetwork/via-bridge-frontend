@@ -23,4 +23,4 @@ The Oxlint rules come from the official migration tool (`@oxlint/migrate`) run o
 
 - Two more checks have no Oxlint target: `react/require-render-return` (nursery only) and `react/no-deprecated` (type-aware only). Neither matches code in this repository.
 - Oxlint's `react/purity` and `nextjs/no-html-link-for-pages` found one case each that ESLint missed.
-- The first Oxfmt run changes about 3,900 lines in 118 files. It lands as its own pull request, whose merge commit goes into `.git-blame-ignore-revs`. Until then `npm run format` exists and is not a gate.
+- The first Oxfmt run changed about 5,900 lines in 121 files, in one commit listed in `.git-blame-ignore-revs`. Since then `npm run format:check` is a gate. Run `npm run format` before handing work over.

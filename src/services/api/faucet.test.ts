@@ -27,5 +27,7 @@ it("ends a faucet request that never gets an answer, so the button unlocks", asy
   const timeout = AbortSignal.timeout.bind(AbortSignal);
   vi.spyOn(AbortSignal, "timeout").mockImplementation(() => timeout(50));
   vi.spyOn(console, "error").mockImplementation(() => {});
-  await expect(requestFaucetFunds("0xabc", "proof")).rejects.toThrow("The faucet could not be reached. Try again.");
+  await expect(requestFaucetFunds("0xabc", "proof")).rejects.toThrow(
+    "The faucet could not be reached. Try again.",
+  );
 }, 2_000);

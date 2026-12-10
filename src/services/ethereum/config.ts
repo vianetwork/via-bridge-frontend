@@ -63,11 +63,11 @@ export const SUPPORTED_ASSETS: SupportedAsset[] = [
         yieldBearing: KNOWN_VAULTS.usdcYield,
       },
       via: {
-        standard: "0x59bc242EBB43e05707B05fBE04682C6E35EfB056", 
+        standard: "0x59bc242EBB43e05707B05fBE04682C6E35EfB056",
         yieldBearing: "0x327d741E500E11Ab69F9D1A496A0ab4F934fA463",
-      }
-    }
-  }
+      },
+    },
+  },
 ];
 
 /** Asset's token address on Ethereum Sepolia, only Ethereum chain builds target. */

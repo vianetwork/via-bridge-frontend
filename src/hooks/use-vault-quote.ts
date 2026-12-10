@@ -6,11 +6,20 @@ import { useDebounce } from "@/hooks/use-debounce";
 import { EthereumSepolia } from "@/lib/networks";
 
 /** One chain read as form shows it. Failed read is never shown as 0 or as earlier answer. */
-export type Read<T> = { status: "idle" } | { status: "loading" } | { status: "error" } | { status: "ready"; value: T };
+export type Read<T> =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "error" }
+  | { status: "ready"; value: T };
 
-const stateOf = <T,>(query: { status: "pending" | "error" | "success"; data?: T; fetchStatus: string }): Read<T> => {
+const stateOf = <T>(query: {
+  status: "pending" | "error" | "success";
+  data?: T;
+  fetchStatus: string;
+}): Read<T> => {
   if (query.status === "error") return { status: "error" };
-  if (query.status === "success" && query.data !== undefined) return { status: "ready", value: query.data };
+  if (query.status === "success" && query.data !== undefined)
+    return { status: "ready", value: query.data };
   return query.fetchStatus === "idle" ? { status: "idle" } : { status: "loading" };
 };
 
@@ -33,7 +42,17 @@ export function depositRefusal(estimate: Read<bigint>): string {
  * payout is set on Ethereum when withdrawal batch finalizes.
  * Each direction is read on its own: inverting one rate rounds wrong way.
  */
-export function useVaultQuote({ deposit, vault, assetDecimals, units }: { deposit: boolean; vault: Address; assetDecimals: number; units: bigint | undefined }) {
+export function useVaultQuote({
+  deposit,
+  vault,
+  assetDecimals,
+  units,
+}: {
+  deposit: boolean;
+  vault: Address;
+  assetDecimals: number;
+  units: bigint | undefined;
+}) {
   const at = { chainId: EthereumSepolia.id, address: vault, abi: erc4626Abi } as const;
   // Read apart: a failed TVL read must not take share decimals, and so the estimate, with it.
   const decimals = useReadContract({ ...at, functionName: "decimals", query: { retry: false } });
@@ -59,7 +78,8 @@ export function useVaultQuote({ deposit, vault, assetDecimals, units }: { deposi
 
   let estimate: Read<bigint> = stateOf(amount);
   // Estimate that cannot be shown in its unit counts as not read.
-  if (estimate.status === "ready" && receiveDecimals === undefined) estimate = decimals.isError ? { status: "error" } : { status: "loading" };
+  if (estimate.status === "ready" && receiveDecimals === undefined)
+    estimate = decimals.isError ? { status: "error" } : { status: "loading" };
   if (typing) estimate = { status: "loading" };
   if (units === undefined) estimate = { status: "idle" };
   return {

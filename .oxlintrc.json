@@ -1,13 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": [
-    "typescript",
-    "import",
-    "react",
-    "nextjs",
-    "jsx-a11y",
-    "unicorn"
-  ],
+  "plugins": ["typescript", "import", "react", "nextjs", "jsx-a11y", "unicorn"],
   "categories": {
     "correctness": "off"
   },
@@ -16,13 +9,7 @@
     "browser": true,
     "node": true
   },
-  "ignorePatterns": [
-    ".next/**",
-    "out/**",
-    "out-smoke/**",
-    ".wrangler/**",
-    "next-env.d.ts"
-  ],
+  "ignorePatterns": [".next/**", "out/**", "out-smoke/**", ".wrangler/**", "next-env.d.ts"],
   "rules": {
     "no-nested-ternary": "error",
     "react/button-has-type": "error",
@@ -112,12 +99,8 @@
     "jsx-a11y/alt-text": [
       "warn",
       {
-        "elements": [
-          "img"
-        ],
-        "img": [
-          "Image"
-        ]
+        "elements": ["img"],
+        "img": ["Image"]
       }
     ],
     "no-restricted-imports": [
@@ -134,9 +117,7 @@
   },
   "overrides": [
     {
-      "files": [
-        "src/hooks/**"
-      ],
+      "files": ["src/hooks/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -156,11 +137,7 @@
       }
     },
     {
-      "files": [
-        "src/utils/**",
-        "src/lib/**",
-        "src/services/**"
-      ],
+      "files": ["src/utils/**", "src/lib/**", "src/services/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -180,10 +157,7 @@
       }
     },
     {
-      "files": [
-        "src/services/bridge/withdraw.ts",
-        "src/lib/wallet/send-attempt.test.ts"
-      ],
+      "files": ["src/services/bridge/withdraw.ts", "src/lib/wallet/send-attempt.test.ts"],
       "rules": {
         "no-restricted-imports": [
           "error",

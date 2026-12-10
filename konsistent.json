@@ -25,7 +25,11 @@
       "description": "A module exports what it declares: a re-export pulls the other module into every page that imports this one.",
       "paths": ["src/**/*.ts", "src/**/*.tsx"],
       "excludeFiles": ["**/*.test.ts", "**/*.test.tsx"],
-      "must": { "exportValuesFromCurrentDir": false, "exportValuesFromParents": false, "exportValuesFromExternals": false },
+      "must": {
+        "exportValuesFromCurrentDir": false,
+        "exportValuesFromParents": false,
+        "exportValuesFromExternals": false
+      },
       "mustNot": { "areBarrelFiles": true }
     }
   ]

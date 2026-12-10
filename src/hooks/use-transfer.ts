@@ -17,7 +17,9 @@ export interface TransferRun {
  * Cancel exists only until first wallet prompt: open prompt cannot be taken back.
  * `submitted` keeps what was sent: screen shows those values, not form's current ones.
  */
-export function useTransfer<Variables, Result>(run: (variables: Variables, transfer: TransferRun) => Promise<Result>) {
+export function useTransfer<Variables, Result>(
+  run: (variables: Variables, transfer: TransferRun) => Promise<Result>,
+) {
   const [step, setStep] = useState<TransferStep>("Preparing");
   const controller = useRef<AbortController | undefined>(undefined);
   const queryClient = useQueryClient();

@@ -30,6 +30,8 @@ describe("abortable", () => {
   });
 
   it("passes the answer through when nothing aborts", async () => {
-    await expect(abortable(Promise.resolve("module"), new AbortController().signal)).resolves.toBe("module");
+    await expect(abortable(Promise.resolve("module"), new AbortController().signal)).resolves.toBe(
+      "module",
+    );
   });
 });

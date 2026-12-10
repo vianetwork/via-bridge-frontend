@@ -8,48 +8,48 @@ export default function Footer() {
         <div className="mb-2 md:mb-0">
           <p>© {YEAR} Via Network. All rights reserved.</p>
         </div>
-        
+
         <div className="flex items-center gap-6">
-          <a 
-            href="https://docs.vianetwork.xyz/" 
-            target="_blank" 
+          <a
+            href="https://docs.vianetwork.xyz/"
+            target="_blank"
             rel="noopener noreferrer"
             className="hover:text-primary transition-colors"
           >
             Documentation
           </a>
-          <a 
-            href="https://discord.gg/ReS5cz8M6H" 
-            target="_blank" 
+          <a
+            href="https://discord.gg/ReS5cz8M6H"
+            target="_blank"
             rel="noopener noreferrer"
             className="hover:text-primary transition-colors"
           >
             Discord
           </a>
-          <a 
-            href="https://x.com/buildonvia" 
-            target="_blank" 
+          <a
+            href="https://x.com/buildonvia"
+            target="_blank"
             rel="noopener noreferrer"
             className="hover:text-primary transition-colors"
           >
             X
           </a>
-          <a 
-            href="https://github.com/vianetwork" 
-            target="_blank" 
+          <a
+            href="https://github.com/vianetwork"
+            target="_blank"
             rel="noopener noreferrer"
             className="hover:text-primary transition-colors"
           >
             GitHub
           </a>
-          <a 
-            href="https://t.me/vianetwork_xyz" 
-            target="_blank" 
+          <a
+            href="https://t.me/vianetwork_xyz"
+            target="_blank"
             rel="noopener noreferrer"
             className="hover:text-primary transition-colors"
           >
             Telegram
-          </a>   
+          </a>
         </div>
       </div>
     </footer>

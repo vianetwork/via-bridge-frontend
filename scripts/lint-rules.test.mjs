@@ -18,10 +18,21 @@ const FIXTURES = {
     'import { g } from "./../components/y";',
   ],
   "src/lib/upward.test.tsx": ['import { s } from "@/store/transaction-store";'],
-  "src/hooks/use-fixture.ts": ['import { s } from "@/store/transaction-store";', 'import { c } from "@/components/x";', 'import { e } from "ethers";'],
+  "src/hooks/use-fixture.ts": [
+    'import { s } from "@/store/transaction-store";',
+    'import { c } from "@/components/x";',
+    'import { e } from "ethers";',
+  ],
   "src/components/fixture.tsx": ['import { e } from "ethers";', 'import { p } from "via-ethers";'],
-  "src/services/api/upward.ts": ['import { s } from "@/store/transaction-store";', 'import { c } from "@/components/x";'],
-  "src/services/bridge/withdraw.ts": ['import { e } from "ethers";', 'import { p } from "via-ethers";', 'import { s } from "@/store/transaction-store";'],
+  "src/services/api/upward.ts": [
+    'import { s } from "@/store/transaction-store";',
+    'import { c } from "@/components/x";',
+  ],
+  "src/services/bridge/withdraw.ts": [
+    'import { e } from "ethers";',
+    'import { p } from "via-ethers";',
+    'import { s } from "@/store/transaction-store";',
+  ],
 };
 
 let refused;
@@ -34,11 +45,19 @@ beforeAll(() => {
     writeFileSync(join(dir, file), `${lines.join("\n")}\n`);
   }
   // Exit 1 means findings. Any other exit is broken run: its message must show.
-  const run = spawnSync(process.execPath, [join(root, "node_modules/oxlint/bin/oxlint"), "--format=json", "src"], { cwd: dir, encoding: "utf8" });
-  if (run.status !== 0 && run.status !== 1) throw new Error(`oxlint failed: ${run.stderr || run.error}`);
+  const run = spawnSync(
+    process.execPath,
+    [join(root, "node_modules/oxlint/bin/oxlint"), "--format=json", "src"],
+    { cwd: dir, encoding: "utf8" },
+  );
+  if (run.status !== 0 && run.status !== 1)
+    throw new Error(`oxlint failed: ${run.stderr || run.error}`);
   const output = run.stdout;
   refused = JSON.parse(output)
-    .diagnostics.filter((diagnostic) => diagnostic.code === "eslint(no-restricted-imports)" && diagnostic.severity === "error")
+    .diagnostics.filter(
+      (diagnostic) =>
+        diagnostic.code === "eslint(no-restricted-imports)" && diagnostic.severity === "error",
+    )
     .map((diagnostic) => `${diagnostic.filename}:${diagnostic.labels[0].span.line}`);
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -47,7 +66,9 @@ describe("import rules", () => {
   const at = (folder) => refused.filter((place) => place.startsWith(folder)).sort();
 
   it("refuses every way utils, lib and services reach components, the store or ethers, tests included", () => {
-    expect(at("src/utils/")).toEqual([1, 2, 3, 4, 5, 6, 7, 8].map((line) => `src/utils/upward.ts:${line}`));
+    expect(at("src/utils/")).toEqual(
+      [1, 2, 3, 4, 5, 6, 7, 8].map((line) => `src/utils/upward.ts:${line}`),
+    );
     expect(at("src/lib/")).toEqual(["src/lib/upward.test.tsx:1"]);
   });
 
@@ -56,10 +77,17 @@ describe("import rules", () => {
   });
 
   it("refuses ethers and via-ethers in a component", () => {
-    expect(at("src/components/")).toEqual(["src/components/fixture.tsx:1", "src/components/fixture.tsx:2"]);
+    expect(at("src/components/")).toEqual([
+      "src/components/fixture.tsx:1",
+      "src/components/fixture.tsx:2",
+    ]);
   });
 
   it("lets the withdrawal writer import ethers and via-ethers, and still not the store", () => {
-    expect(at("src/services/")).toEqual(["src/services/api/upward.ts:1", "src/services/api/upward.ts:2", "src/services/bridge/withdraw.ts:3"]);
+    expect(at("src/services/")).toEqual([
+      "src/services/api/upward.ts:1",
+      "src/services/api/upward.ts:2",
+      "src/services/bridge/withdraw.ts:3",
+    ]);
   });
 });

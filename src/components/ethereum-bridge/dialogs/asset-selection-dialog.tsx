@@ -3,7 +3,13 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { SUPPORTED_ASSETS } from "@/services/ethereum/config";
 
 interface AssetSelectionDialogProps {
@@ -15,7 +21,11 @@ interface AssetSelectionDialogProps {
 /**
  * Dialog for selecting the bridge asset (for example USDC) from supported vault assets.
  */
-export function AssetSelectionDialog({ selectedSymbol, onSelect, trigger }: AssetSelectionDialogProps) {
+export function AssetSelectionDialog({
+  selectedSymbol,
+  onSelect,
+  trigger,
+}: AssetSelectionDialogProps) {
   const [open, setOpen] = useState(false);
 
   const handleSelect = (symbol: string) => {
@@ -61,5 +71,3 @@ export function AssetSelectionDialog({ selectedSymbol, onSelect, trigger }: Asse
     </Dialog>
   );
 }
-
-

@@ -23,7 +23,11 @@ afterEach(() => {
 describe("Button", () => {
   it("does not submit the form it sits in", () => {
     const onSubmit = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
-    const container = render(<form onSubmit={onSubmit}><Button>Max</Button></form>);
+    const container = render(
+      <form onSubmit={onSubmit}>
+        <Button>Max</Button>
+      </form>,
+    );
 
     act(() => container.querySelector("button")?.click());
 
@@ -32,7 +36,11 @@ describe("Button", () => {
 
   it("submits the form when the caller asks for a submit button", () => {
     const onSubmit = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
-    const container = render(<form onSubmit={onSubmit}><Button type="submit">Send</Button></form>);
+    const container = render(
+      <form onSubmit={onSubmit}>
+        <Button type="submit">Send</Button>
+      </form>,
+    );
 
     act(() => container.querySelector("button")?.click());
 
@@ -40,7 +48,11 @@ describe("Button", () => {
   });
 
   it("adds no type to a child element it renders as", () => {
-    const container = render(<Button asChild><a href="https://docs.vianetwork.xyz/">Docs</a></Button>);
+    const container = render(
+      <Button asChild>
+        <a href="https://docs.vianetwork.xyz/">Docs</a>
+      </Button>,
+    );
 
     expect(container.querySelector("a")?.hasAttribute("type")).toBe(false);
   });

@@ -4,8 +4,7 @@
 // Empty only before src/lib/env.ts has run, which refuses any build without it.
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
 export const FEE_ESTIMATION_URL =
-  process.env.NEXT_PUBLIC_FEE_ESTIMATION_URL ||
-  `${API_BASE_URL}/fee-estimation`;
+  process.env.NEXT_PUBLIC_FEE_ESTIMATION_URL || `${API_BASE_URL}/fee-estimation`;
 
 // Keys are BitcoinNetwork values.
 export const BTC_API = {

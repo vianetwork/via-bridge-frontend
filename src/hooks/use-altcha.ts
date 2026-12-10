@@ -16,7 +16,7 @@ export function useAltcha() {
   });
 
   const handleVerify = useCallback((token: string) => {
-    setAltchaState(prev => {
+    setAltchaState((prev) => {
       const newState = {
         ...prev,
         token: token,
@@ -29,7 +29,7 @@ export function useAltcha() {
   }, []);
 
   const handleError = useCallback(() => {
-    setAltchaState(prev => ({
+    setAltchaState((prev) => ({
       ...prev,
       token: null,
       isVerified: false,
@@ -39,7 +39,7 @@ export function useAltcha() {
   }, []);
 
   const handleLoading = useCallback(() => {
-    setAltchaState(prev => ({
+    setAltchaState((prev) => ({
       ...prev,
       isLoading: true,
       hasError: false,

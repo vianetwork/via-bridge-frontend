@@ -12,7 +12,15 @@ const ACCESS_DENIED = -32002;
 const account = (address: string, network = "Testnet4") => ({
   id: "1",
   walletType: "software",
-  addresses: [{ address, publicKey: "02ab", purpose: "payment", addressType: "p2wpkh", walletType: "software" }],
+  addresses: [
+    {
+      address,
+      publicKey: "02ab",
+      purpose: "payment",
+      addressType: "p2wpkh",
+      walletType: "software",
+    },
+  ],
   network: { bitcoin: { name: network }, stacks: { name: "testnet" }, spark: { name: "regtest" } },
 });
 
@@ -28,7 +36,8 @@ class FakeXverse {
   error = (code: number) => ({ jsonrpc: "2.0", id: "1", error: { code, message: "refused" } });
   request = async (method: string) => {
     this.calls.push(method);
-    if (method === "getInfo") return this.ok({ version: "1.9.0", platform: "web", methods: [], supports: [] });
+    if (method === "getInfo")
+      return this.ok({ version: "1.9.0", platform: "web", methods: [], supports: [] });
     if (method === "wallet_getAccount") return this.getAccount();
     if (method === "wallet_disconnect") return this.error(-32603);
     return this.ok(null);
@@ -56,7 +65,13 @@ function Probe({ onRender }: { onRender: (wallet: ReturnType<typeof useBitcoinWa
 async function mount() {
   const queryClient = new QueryClient();
   root = createRoot(document.body.appendChild(document.createElement("div")));
-  await act(async () => root?.render(<QueryClientProvider client={queryClient}><Probe onRender={(current) => (wallet = current)} /></QueryClientProvider>));
+  await act(async () =>
+    root?.render(
+      <QueryClientProvider client={queryClient}>
+        <Probe onRender={(current) => (wallet = current)} />
+      </QueryClientProvider>,
+    ),
+  );
 }
 
 const settle = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
@@ -96,7 +111,13 @@ describe("useBitcoinWallet", () => {
     };
     await mount();
     await settle();
-    await shows(() => expect(wallet.account).toEqual({ address: "tb1qfirst", publicKey: "02ab", network: "Testnet4" }));
+    await shows(() =>
+      expect(wallet.account).toEqual({
+        address: "tb1qfirst",
+        publicKey: "02ab",
+        network: "Testnet4",
+      }),
+    );
     await shows(() => expect(wallet.isCorrectNetwork).toBe(true));
   });
 
@@ -108,16 +129,19 @@ describe("useBitcoinWallet", () => {
     await shows(() => expect(wallet.isCorrectNetwork).toBe(false));
   });
 
-  it.each(["accountChange", "networkChange", "disconnect"])("reads again after %s", async (eventName) => {
-    const xverse = install();
-    xverse.getAccount = async () => xverse.ok(account("tb1qfirst"));
-    await mount();
-    await settle();
-    xverse.getAccount = async () => xverse.ok(account("tb1qsecond"));
-    await xverse.emit(eventName);
-    await settle();
-    await shows(() => expect(wallet.account?.address).toBe("tb1qsecond"));
-  });
+  it.each(["accountChange", "networkChange", "disconnect"])(
+    "reads again after %s",
+    async (eventName) => {
+      const xverse = install();
+      xverse.getAccount = async () => xverse.ok(account("tb1qfirst"));
+      await mount();
+      await settle();
+      xverse.getAccount = async () => xverse.ok(account("tb1qsecond"));
+      await xverse.emit(eventName);
+      await settle();
+      await shows(() => expect(wallet.account?.address).toBe("tb1qsecond"));
+    },
+  );
 
   it("never shows an answer that was already on its way when the wallet changed", async () => {
     const xverse = install();

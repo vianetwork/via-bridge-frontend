@@ -19,7 +19,8 @@ const LOOKS_GROUPED = /^0*[1-9]\d{0,2},\d{3}$/;
 export function parseAmountDraft(draft: string, decimals: number, max = maxUint256): AmountDraft {
   const text = draft.trim();
   if (!text) return { status: "empty" };
-  if ((text.match(/[.,]/g)?.length ?? 0) > 1) return { status: "invalid", error: "Use one decimal separator" };
+  if ((text.match(/[.,]/g)?.length ?? 0) > 1)
+    return { status: "invalid", error: "Use one decimal separator" };
   if (LOOKS_GROUPED.test(text)) {
     return { status: "invalid", error: "Write this amount with a dot, or without a separator" };
   }
@@ -27,7 +28,8 @@ export function parseAmountDraft(draft: string, decimals: number, max = maxUint2
   const decimal = text.replace(",", ".");
   if (!DECIMAL.test(decimal)) return { status: "invalid", error: "Invalid amount" };
   // viem rounds digits past `decimals`: nonzero ones are refused first, extra zeros change nothing.
-  if (/[1-9]/.test(decimal.split(".")[1]?.slice(decimals) ?? "")) return { status: "invalid", error: `Max ${decimals} decimals` };
+  if (/[1-9]/.test(decimal.split(".")[1]?.slice(decimals) ?? ""))
+    return { status: "invalid", error: `Max ${decimals} decimals` };
   const units = parseUnits(decimal, decimals);
   if (units > max) return { status: "invalid", error: "Amount is too large" };
   if (units === 0n) return { status: "invalid", error: "Enter an amount greater than 0" };

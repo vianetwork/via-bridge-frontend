@@ -6,7 +6,13 @@ import { useConnection } from "wagmi";
 import { useSwitchNetwork } from "@/hooks/use-switch-network";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useClaim, type ClaimableWithdrawal, type useClaimStatuses } from "@/hooks/use-claim";
 import { EthereumSepolia } from "@/lib/networks";
 import { TOKENS } from "@/services/bridge/tokens";
@@ -22,7 +28,8 @@ interface ClaimSectionProps {
   isUnavailable: boolean;
 }
 
-export const UNAVAILABLE = "Withdrawals could not be loaded, so Claim is not available right now. Trying again.";
+export const UNAVAILABLE =
+  "Withdrawals could not be loaded, so Claim is not available right now. Trying again.";
 
 const WAITING_TEXT: Partial<Record<ClaimStatus, string>> = {
   not_ready: "Waiting for the bridge",
@@ -38,7 +45,10 @@ export function ClaimSection({ isOpen, onOpenChange, claims, isUnavailable }: Cl
   const { mutate: switchChain, isPending: isSwitching } = useSwitchNetwork();
   // Claimed rows stay listed, after open ones: vault's record hides Claim button, not withdrawal.
   const isClaimed = (withdrawal: ClaimableWithdrawal) => claims.statusOf(withdrawal) === "claimed";
-  const open = [...claims.withdrawals.filter((withdrawal) => !isClaimed(withdrawal)), ...claims.withdrawals.filter(isClaimed)];
+  const open = [
+    ...claims.withdrawals.filter((withdrawal) => !isClaimed(withdrawal)),
+    ...claims.withdrawals.filter(isClaimed),
+  ];
   const canClaim = address !== undefined && chainId === EthereumSepolia.id;
 
   return (
@@ -48,17 +58,31 @@ export function ClaimSection({ isOpen, onOpenChange, claims, isUnavailable }: Cl
           <DialogTitle className="flex items-center gap-2">
             <Clock className="h-5 w-5" />
             Withdrawals
-            {claims.isChecking && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-label="Checking" />}
+            {claims.isChecking && (
+              <Loader2
+                className="h-4 w-4 animate-spin text-muted-foreground"
+                aria-label="Checking"
+              />
+            )}
           </DialogTitle>
-          <DialogDescription>A withdrawal is paid out on {EthereumSepolia.name} when you claim it.</DialogDescription>
+          <DialogDescription>
+            A withdrawal is paid out on {EthereumSepolia.name} when you claim it.
+          </DialogDescription>
         </DialogHeader>
 
         {!canClaim && (
           <div className="flex items-center gap-3 p-4 bg-amber-50 border border-amber-200 rounded-lg">
             <AlertCircle className="h-5 w-5 text-amber-600 shrink-0" />
-            <p className="flex-1 text-sm text-amber-900">Connect to {EthereumSepolia.name} to claim.</p>
+            <p className="flex-1 text-sm text-amber-900">
+              Connect to {EthereumSepolia.name} to claim.
+            </p>
             {address !== undefined && (
-              <Button variant="outline" size="sm" disabled={isSwitching} onClick={() => switchChain({ chainId: EthereumSepolia.id })}>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={isSwitching}
+                onClick={() => switchChain({ chainId: EthereumSepolia.id })}
+              >
                 {isSwitching ? "Switching..." : `Switch to ${EthereumSepolia.name}`}
               </Button>
             )}
@@ -66,7 +90,11 @@ export function ClaimSection({ isOpen, onOpenChange, claims, isUnavailable }: Cl
         )}
 
         {open.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">{isUnavailable ? UNAVAILABLE : "No withdrawals yet. After you withdraw, it appears here."}</p>
+          <p className="py-8 text-center text-sm text-muted-foreground">
+            {isUnavailable
+              ? UNAVAILABLE
+              : "No withdrawals yet. After you withdraw, it appears here."}
+          </p>
         ) : (
           <div className="space-y-3 mt-4">
             {open.map((withdrawal) => (
@@ -85,7 +113,17 @@ export function ClaimSection({ isOpen, onOpenChange, claims, isUnavailable }: Cl
   );
 }
 
-function WithdrawalRow({ withdrawal, status, claimProven, canClaim }: { withdrawal: ClaimableWithdrawal; status: ClaimStatus; claimProven: boolean; canClaim: boolean }) {
+function WithdrawalRow({
+  withdrawal,
+  status,
+  claimProven,
+  canClaim,
+}: {
+  withdrawal: ClaimableWithdrawal;
+  status: ClaimStatus;
+  claimProven: boolean;
+  canClaim: boolean;
+}) {
   const { claim, error } = useClaim(withdrawal);
   const decimals = TOKENS[withdrawal.symbol]?.decimals ?? 6;
   const failure = error && !isCancelled(error) ? errorMessage(error) : null;
@@ -95,12 +133,23 @@ function WithdrawalRow({ withdrawal, status, claimProven, canClaim }: { withdraw
       <div className="flex items-center justify-between gap-4">
         <div className="space-y-2">
           <div className="flex items-center gap-2">
-            <span className="font-medium text-base">{formatUnits(withdrawal.shares, decimals)} {withdrawal.symbol}</span>
-            {status === "claimable" && <Badge variant="outline" className="text-xs">Ready to Claim</Badge>}
+            <span className="font-medium text-base">
+              {formatUnits(withdrawal.shares, decimals)} {withdrawal.symbol}
+            </span>
+            {status === "claimable" && (
+              <Badge variant="outline" className="text-xs">
+                Ready to Claim
+              </Badge>
+            )}
           </div>
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             {withdrawal.viaExplorerUrl && (
-              <a href={withdrawal.viaExplorerUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 hover:text-primary transition-colors">
+              <a
+                href={withdrawal.viaExplorerUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-1 hover:text-primary transition-colors"
+              >
                 View L2 Transaction <ExternalLink className="h-3 w-3" />
               </a>
             )}
@@ -110,13 +159,29 @@ function WithdrawalRow({ withdrawal, status, claimProven, canClaim }: { withdraw
         </div>
         {status === "claimable" || status === "claiming" ? (
           <Button onClick={claim} disabled={status === "claiming" || !canClaim} size="sm">
-            {status === "claiming" ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Claiming...</> : <><CheckCircle2 className="mr-2 h-4 w-4" />Claim</>}
+            {status === "claiming" ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                Claiming...
+              </>
+            ) : (
+              <>
+                <CheckCircle2 className="mr-2 h-4 w-4" />
+                Claim
+              </>
+            )}
           </Button>
         ) : (
-          <span className="text-xs text-muted-foreground">{status === "claimed" ? claimedText(claimProven) : WAITING_TEXT[status]}</span>
+          <span className="text-xs text-muted-foreground">
+            {status === "claimed" ? claimedText(claimProven) : WAITING_TEXT[status]}
+          </span>
         )}
       </div>
-      {failure && <p role="alert" className="mt-2 text-sm text-red-600">{failure}</p>}
+      {failure && (
+        <p role="alert" className="mt-2 text-sm text-red-600">
+          {failure}
+        </p>
+      )}
     </div>
   );
 }

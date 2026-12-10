@@ -20,7 +20,8 @@ const SENDER_SCRIPT = "0014751e76e8199196d454941c45d1b3a323f1433bd6";
 const BRIDGE = "tb1qrp33g0q5c5txsp9arysrx4k6zdkfs4nce4xj0gdcccefvpysxf3q0sl5k7";
 const BRIDGE_SCRIPT = "00201863143c14c5166804bd19203356da136c985678cd4d27a1b8c6329604903262";
 const TAPROOT_BRIDGE = "tb1pqqqqp399et2xygdj5xreqhjjvcmzhxw4aywxecjdzew6hylgvsesf3hn0c";
-const TAPROOT_BRIDGE_SCRIPT = "5120000000c4a5cad46221b2a187905e5266362b99d5e91c6ce24d165dab93e86433";
+const TAPROOT_BRIDGE_SCRIPT =
+  "5120000000c4a5cad46221b2a187905e5266362b99d5e91c6ce24d165dab93e86433";
 const RECIPIENT = `0x${"11".repeat(20)}` as const;
 const OP_RETURN_SCRIPT = "6a14" + "11".repeat(20);
 const UTXOS = [
@@ -73,9 +74,12 @@ describe("depositFeeRate", () => {
     expect(() => depositFeeRate(5.1, 5)).toThrow("above this bridge's limit of 5 sat/vB");
   });
 
-  it.each([undefined, null, "2", Number.NaN, Number.POSITIVE_INFINITY, -1])("refuses %j as a rate", (rate) => {
-    expect(() => depositFeeRate(rate, 5)).toThrow("Could not read the Bitcoin network fee");
-  });
+  it.each([undefined, null, "2", Number.NaN, Number.POSITIVE_INFINITY, -1])(
+    "refuses %j as a rate",
+    (rate) => {
+      expect(() => depositFeeRate(rate, 5)).toThrow("Could not read the Bitcoin network fee");
+    },
+  );
 });
 
 describe("buildDepositTransaction", () => {
@@ -110,7 +114,9 @@ describe("buildDepositTransaction", () => {
   it("produces the PSBT and signed bytes captured before the signer upgrade", () => {
     const deposit = build();
     expect(deposit.psbtBase64).toBe(EXPECTED_PSBT);
-    expect(finalizeSignedDeposit(deposit.tx, walletSigns(deposit.psbtBase64)).rawTx).toBe(EXPECTED_RAW_TX);
+    expect(finalizeSignedDeposit(deposit.tx, walletSigns(deposit.psbtBase64)).rawTx).toBe(
+      EXPECTED_RAW_TX,
+    );
   });
 
   it("spends from a nested SegWit payment address with its redeem script", () => {
@@ -119,11 +125,16 @@ describe("buildDepositTransaction", () => {
     const { rawTx } = finalizeSignedDeposit(deposit.tx, walletSigns(deposit.psbtBase64));
     const sent = btc.Transaction.fromRaw(hex.decode(rawTx), { allowUnknownOutputs: true });
     expect(hex.encode(sent.getInput(0).finalScriptSig!)).toBe("16" + SENDER_SCRIPT);
-    expect(outputsOf(sent)).toContainEqual({ script: hex.encode(nested.script), amount: 15_000n - 10_000n - deposit.fee });
+    expect(outputsOf(sent)).toContainEqual({
+      script: hex.encode(nested.script),
+      amount: 15_000n - 10_000n - deposit.fee,
+    });
   });
 
   it("refuses a payment address that the public key does not own", () => {
-    expect(() => build({ payment: { address: BRIDGE, publicKey: PUBKEY_G } })).toThrow("payment address");
+    expect(() => build({ payment: { address: BRIDGE, publicKey: PUBKEY_G } })).toThrow(
+      "payment address",
+    );
   });
 
   it("refuses when the coins do not cover amount and fee", () => {
@@ -145,13 +156,17 @@ describe("finalizeSignedDeposit", () => {
   it("refuses a signed transaction that pays a different amount", () => {
     const shown = build();
     const other = build({ sats: 10_001n });
-    expect(() => finalizeSignedDeposit(shown.tx, walletSigns(other.psbtBase64))).toThrow("different transaction");
+    expect(() => finalizeSignedDeposit(shown.tx, walletSigns(other.psbtBase64))).toThrow(
+      "different transaction",
+    );
   });
 
   it("refuses a signed transaction that pays a different address", () => {
     const shown = build();
     const other = build({ bridgeAddress: TAPROOT_BRIDGE });
-    expect(() => finalizeSignedDeposit(shown.tx, walletSigns(other.psbtBase64))).toThrow("different transaction");
+    expect(() => finalizeSignedDeposit(shown.tx, walletSigns(other.psbtBase64))).toThrow(
+      "different transaction",
+    );
   });
 
   it("refuses a PSBT the wallet did not sign", () => {
@@ -162,8 +177,12 @@ describe("finalizeSignedDeposit", () => {
 
 describe("broadcastTransaction", () => {
   const rejected = (status: number, data: string) =>
-    new AxiosError("Request failed", "ERR_BAD_REQUEST", undefined, undefined, { status, data } as AxiosResponse);
-  const send = () => broadcastTransaction({ rawTx: "00", txId: "ab".repeat(32), network: BitcoinNetwork.REGTEST });
+    new AxiosError("Request failed", "ERR_BAD_REQUEST", undefined, undefined, {
+      status,
+      data,
+    } as AxiosResponse);
+  const send = () =>
+    broadcastTransaction({ rawTx: "00", txId: "ab".repeat(32), network: BitcoinNetwork.REGTEST });
 
   beforeEach(() => post.mockReset());
 
@@ -175,19 +194,29 @@ describe("broadcastTransaction", () => {
 
   it("treats 'already known' as sent: an earlier post reached the network", async () => {
     post.mockRejectedValueOnce(new AxiosError("timeout", "ECONNABORTED"));
-    post.mockRejectedValueOnce(rejected(400, 'sendrawtransaction RPC error: {"code":-27,"message":"Transaction outputs already in utxo set"}'));
+    post.mockRejectedValueOnce(
+      rejected(
+        400,
+        'sendrawtransaction RPC error: {"code":-27,"message":"Transaction outputs already in utxo set"}',
+      ),
+    );
     await expect(send()).resolves.toBeUndefined();
   });
 
   it("fails with the node's reason when the node refuses the transaction", async () => {
-    const refusal = rejected(400, 'sendrawtransaction RPC error: {"code":-26,"message":"min relay fee not met"}');
+    const refusal = rejected(
+      400,
+      'sendrawtransaction RPC error: {"code":-26,"message":"min relay fee not met"}',
+    );
     post.mockRejectedValueOnce(refusal).mockRejectedValueOnce(refusal);
     await expect(send()).rejects.toThrow("min relay fee not met");
   });
 
   it("reports an unknown outcome when one endpoint did not answer and the other refused", async () => {
     post.mockRejectedValueOnce(new AxiosError("timeout", "ECONNABORTED"));
-    post.mockRejectedValueOnce(rejected(400, 'sendrawtransaction RPC error: {"code":-26,"message":"min relay fee not met"}'));
+    post.mockRejectedValueOnce(
+      rejected(400, 'sendrawtransaction RPC error: {"code":-26,"message":"min relay fee not met"}'),
+    );
     await expect(send()).rejects.toBeInstanceOf(BroadcastOutcomeUnknownError);
   });
 

@@ -12,7 +12,12 @@ interface RecipientAddressSectionProps {
 }
 
 /** Recipient field for route's destination network. */
-export function RecipientAddressSection({ route, manual, onManualChange, className }: RecipientAddressSectionProps) {
+export function RecipientAddressSection({
+  route,
+  manual,
+  onManualChange,
+  className,
+}: RecipientAddressSectionProps) {
   const { toNetwork } = route;
   return (
     <div className={cn("mb-8", className)}>

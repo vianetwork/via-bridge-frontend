@@ -58,7 +58,8 @@ export function TransactionSuccessDialog({
           <DialogDescription className="text-sm">
             Your {isDeposit ? "deposit" : "withdrawal"} of {amount} {tokenSymbol} has been submitted
             to the {route.fromNetwork.displayName} network and is being processed.
-            {route.toNetwork.type === "bitcoin" && ` Receiving ${tokenSymbol} on the ${route.toNetwork.displayName} network can take up to 24 hours.`}
+            {route.toNetwork.type === "bitcoin" &&
+              ` Receiving ${tokenSymbol} on the ${route.toNetwork.displayName} network can take up to 24 hours.`}
           </DialogDescription>
         </DialogHeader>
 
@@ -81,7 +82,11 @@ export function TransactionSuccessDialog({
           <p className="font-mono text-xs bg-background/80 p-3 rounded-md break-all select-all text-muted-foreground">
             {txHash}
           </p>
-          {!savedOnDevice && <p className="text-xs text-amber-700">History could not be saved on this device. Keep this hash to find the transfer later.</p>}
+          {!savedOnDevice && (
+            <p className="text-xs text-amber-700">
+              History could not be saved on this device. Keep this hash to find the transfer later.
+            </p>
+          )}
         </div>
 
         {/* Action Buttons */}
