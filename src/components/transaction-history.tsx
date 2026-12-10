@@ -56,9 +56,9 @@ export function TransactionHistory({ isLoading = false, isPartial = false, isUna
               className="h-8 w-8 p-0"
             >
               <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
+              <span className="sr-only">Refresh</span>
             </Button>
           )}
-          <span className="sr-only">Refresh</span>
           <div className="relative group">
             <HelpCircle className="h-5 w-5 text-gray-400 hover:text-gray-600 cursor-help" />
             <div className="absolute bottom-full left-1/2 -translate-x-1/2 transform sm:left-auto sm:right-0 sm:translate-x-0 mb-2 px-3 py-2 text-xs text-white bg-gray-900 rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 whitespace-nowrap z-50 max-w-xs shadow-lg border border-gray-700 pointer-events-none">
@@ -82,12 +82,12 @@ export function TransactionHistory({ isLoading = false, isPartial = false, isUna
       </div>
 
       {(isPartial || isUnavailable) && transactions.length > 0 && (
-        <p role="status" className="mb-2 text-xs text-amber-700">{isUnavailable ? "History could not be loaded. Only transfers sent from this browser are shown." : "Some transactions could not be read and are not shown."}</p>
+        <p role="status" className="mb-2 text-xs text-amber-700">{isUnavailable ? "History could not be loaded. Only transfers sent from this browser are shown. Trying again." : "Some transactions could not be read and are not shown."}</p>
       )}
       {transactions.length === 0 ? (
-        <div className="py-8 text-center text-sm text-muted-foreground">
-          {(isLoading && "Loading transactions...") ||
-            (isUnavailable && "History could not be loaded.") ||
+        <div role="status" className="py-8 text-center text-sm text-muted-foreground">
+          {(isUnavailable && "History could not be loaded. Trying again.") ||
+            (isLoading && "Loading transactions...") ||
             (isPartial && "Transactions could not be read.") ||
             "No transactions yet"}
         </div>

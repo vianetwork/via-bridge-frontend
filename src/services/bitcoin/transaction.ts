@@ -147,6 +147,29 @@ export async function broadcastTransaction({ rawTx, txId, network }: { rawTx: st
   throw new BroadcastOutcomeUnknownError(txId);
 }
 
+/** Longest time broadcast may be under way: endpoints are posted to in turn, each with its time limit. */
+export const broadcastWindowMs = (network: BitcoinNetwork) => endpoints(network).length * TIMEOUT_MS;
+
+/**
+ * What Bitcoin network says of transaction now.
+ * Endpoint that gives no readable answer is no proof: it throws.
+ * `missing` only when every endpoint answered that it does not know it.
+ */
+export async function bitcoinTransactionStatus(txId: string, network: BitcoinNetwork, signal?: AbortSignal): Promise<"confirmed" | "pending" | "missing"> {
+  for (const api of endpoints(network)) {
+    try {
+      // Not `/tx/:txid/status`: Esplora answers it with "not confirmed" for txid it does not know.
+      const { data } = await axios.get<{ status?: { confirmed?: unknown } }>(`${api}/tx/${txId}`, { timeout: TIMEOUT_MS, signal });
+      const confirmed = data?.status?.confirmed;
+      if (typeof confirmed !== "boolean") throw new Error("The Bitcoin network gave no readable transaction status");
+      return confirmed ? "confirmed" : "pending";
+    } catch (error) {
+      if (!isAxiosError(error) || error.response?.status !== 404) throw error;
+    }
+  }
+  return "missing";
+}
+
 export function getTransactionExplorerUrl(txId: string, network: BitcoinNetwork): string {
   return `${BTC_API.explorer[network]}${txId}`;
 }

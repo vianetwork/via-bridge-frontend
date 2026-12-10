@@ -165,11 +165,10 @@ export function useClaim(withdrawal: ClaimableWithdrawal) {
         claim: { vault: key.vault, payloadHash: key.payloadHash, receiver, shares: shares.toString() },
       }));
       const { update } = useTransactionStore.getState();
-      const onNonce = (hash: string, nonce: number) => update(CLAIM_CHAIN, hash, { nonce });
       const { txHash } = await trackSentTransfer(rows, async (onSent) => {
         const attempt = await createSendAttempt({ config, chainId: CLAIM_CHAIN, signal: new AbortController().signal, reviewed });
         try {
-          const receipt = await executeEthereumClaim({ config, attempt, chainId: CLAIM_CHAIN, report: () => undefined, onSent, onNonce }, withdrawal);
+          const receipt = await executeEthereumClaim({ config, attempt, chainId: CLAIM_CHAIN, report: () => undefined, onSent, onTransaction: rows.learn }, withdrawal);
           return { txHash: receipt.transactionHash };
         } finally {
           attempt.release();

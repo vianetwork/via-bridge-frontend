@@ -2,7 +2,8 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { custom } from "viem";
+import { AxiosError } from "axios";
+import { custom, MethodNotFoundRpcError } from "viem";
 import { createConfig, WagmiProvider } from "wagmi";
 import { EthereumSepolia, ViaTestnet } from "@/lib/wagmi/chains";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -27,6 +28,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const HASH = "ab".repeat(32);
 const SENDER = `0x${"11".repeat(20)}`;
+const VAULT = `0x${"33".repeat(20)}`;
 const OTHER = `0x${"22".repeat(20)}`;
 const ACCOUNTS = { kind: "bitcoin", bitcoinAddress: "tb1qsender", viaAddress: SENDER } as const;
 const VIA = ViaTestnet.id;
@@ -40,6 +42,17 @@ const save = (row: Record<string, unknown>) => {
 const reported = (status: string) => ({
   data: { success: true, data: { deposits: [{ status, block_number: 1, l2_receiver: "", value: 100_000, l1_tx_id: HASH, l2_tx_hash: "", created_at: 1_700_000_100 }], withdrawals: [] } },
 });
+/** Bitcoin network's `/tx/:txid` answer per txid: its status, or HTTP status code it fails with. No entry: not known (404). */
+const bitcoin = new Map<string, { confirmed: boolean } | number>();
+const backend = vi.fn();
+const httpError = (status: number) => Object.assign(new AxiosError("refused"), { response: { status } });
+const routeGet = (url: string, ...rest: unknown[]) => {
+  const txid = /\/tx\/(\w+)$/.exec(url)?.[1];
+  if (!txid) return backend(url, ...rest);
+  const answer = bitcoin.get(txid);
+  if (answer === undefined) return Promise.reject(httpError(404));
+  return typeof answer === "number" ? Promise.reject(httpError(answer)) : Promise.resolve({ data: { txid, status: answer } });
+};
 const listed = () => history.transactions.map(({ txHash }) => txHash);
 const stored = () => Object.keys(localStorage).filter((key) => key.startsWith("via-bridge.history.v1:")).length;
 
@@ -47,19 +60,36 @@ const stored = () => Object.keys(localStorage).filter((key) => key.startsWith("v
 const shows = (expectation: () => void) => act(async () => void (await vi.waitFor(expectation)));
 const settle = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 20))));
 
-/** Chain as app reads it: receipts and sent transactions by hash, and how many transactions each sender has mined. */
+/** Chain as app reads it: receipts and sent transactions by hash. */
 const receipts = new Map<string, { status: string; logs?: unknown[] }>();
-const transactions = new Map<string, { from: string; nonce: number }>();
-let mined = 0;
+const transactions = new Map<string, { from: string; nonce: number; input?: string }>();
+/** Transaction mined in each `sender:nonce` slot, for nodes that answer lookup by sender and nonce. */
+const slots = new Map<string, string>();
+let slotLookup = true;
+/** Mined count node reports, when set: else one past highest filled nonce slot of sender. */
+let minedCount: number | undefined;
+const rpcCalls: string[] = [];
 const chainNode = custom({
   request: async ({ method, params }: { method: string; params?: unknown[] }) => {
+    rpcCalls.push(method);
     const hash = String(params?.[0]);
     if (method === "eth_chainId") return "0x6287";
     if (method === "eth_blockNumber") return "0x10";
-    if (method === "eth_getTransactionCount") return `0x${mined.toString(16)}`;
-    if (method === "eth_getTransactionByHash") {
+    const asRpc = (hash: string) => {
       const sent = transactions.get(hash);
-      return sent && { hash, from: sent.from, nonce: `0x${sent.nonce.toString(16)}`, to: null, value: "0x0", gas: "0x1", input: "0x", type: "0x0", gasPrice: "0x1", blockHash: null, blockNumber: null, transactionIndex: null, v: "0x1b", r: "0x1", s: "0x1" };
+      return sent && { hash, from: sent.from, nonce: `0x${sent.nonce.toString(16)}`, to: VAULT, value: "0x0", gas: "0x1", input: sent.input ?? "0x", type: "0x0", gasPrice: "0x1", blockHash: null, blockNumber: receipts.has(hash) ? "0x1" : null, transactionIndex: null, v: "0x1b", r: "0x1", s: "0x1" };
+    };
+    if (method === "eth_getTransactionByHash") return asRpc(hash) ?? null;
+    // Mined count: one past highest filled nonce slot of sender.
+    if (method === "eth_getTransactionCount") {
+      if (minedCount !== undefined) return `0x${minedCount.toString(16)}`;
+      const nonces = [...slots.keys()].filter((key) => key.startsWith(`${hash.toLowerCase()}:`)).map((key) => Number(key.split(":")[1]));
+      return `0x${(nonces.length ? Math.max(...nonces) + 1 : 0).toString(16)}`;
+    }
+    if (method === "eth_getTransactionBySenderAndNonce") {
+      if (!slotLookup) throw new MethodNotFoundRpcError(new Error("Method not found"));
+      const found = slots.get(`${String(params?.[0]).toLowerCase()}:${Number(params?.[1])}`);
+      return (found && asRpc(found)) ?? null;
     }
     if (method !== "eth_getTransactionReceipt") throw new Error(`unexpected ${method}`);
     const receipt = receipts.get(hash);
@@ -99,14 +129,22 @@ async function load(source: Parameters<typeof useTransactionHistory>[0]) {
 beforeEach(() => {
   receipts.clear();
   transactions.clear();
-  mined = 0;
-  get.mockReset();
+  slotLookup = true;
+  minedCount = undefined;
+  rpcCalls.length = 0;
+  backend.mockReset();
+  bitcoin.clear();
+  slots.clear();
+  get.mockReset().mockImplementation(routeGet);
   localStorage.clear();
 });
 afterEach(() => {
   act(() => root?.unmount());
   document.body.replaceChildren();
 });
+
+const CALL = "0xb6b55f25";
+const SPED_UP = `0x${"ef".repeat(32)}`;
 
 describe("a USDC withdrawal sent before the page was reloaded", () => {
   const SENT = `0x${"cd".repeat(32)}`;
@@ -138,9 +176,14 @@ describe("a USDC withdrawal sent before the page was reloaded", () => {
     await shows(() => expect(listed()).toEqual([SENT]));
   });
 
-  it("stays listed when its nonce went to another transaction: that may be its speed-up", async () => {
-    mined = 4;
+  it("stays listed when the node no longer knows it and cannot look up its nonce", async () => {
+    slotLookup = false;
+    slots.set(`${SENDER}:4`, SPED_UP);
+    transactions.set(SPED_UP, { from: SENDER, nonce: 4, input: CALL });
+    receipts.set(SPED_UP, { status: "0x1" });
+    save({ type: "withdraw", chainId: VIA, hash: SENT, from: SENDER, symbol: "USDC", sent: { nonce: 4, to: VAULT, input: CALL, value: "0" } });
     await load(SENDER_VIEW);
+    await shows(() => expect(rpcCalls).toContain("eth_getTransactionBySenderAndNonce"));
     await settle();
     expect(listed()).toEqual([SENT]);
   });
@@ -155,7 +198,7 @@ describe("a USDC withdrawal sent before the page was reloaded", () => {
 describe("a Claim sent before the page was reloaded", () => {
   const CLAIM = claimStandard.provenance.transactionHash;
   const claim = { vault: claimStandard.event.emitter, payloadHash: claimStandard.decodedArgs.messageHash, receiver: claimStandard.decodedArgs.receiver, shares: claimStandard.decodedArgs.shares };
-  beforeEach(() => save({ type: "claim", chainId: SEPOLIA, hash: CLAIM, from: SENDER, nonce: 3, symbol: "USDC", amount: "10", claim }));
+  beforeEach(() => save({ type: "claim", chainId: SEPOLIA, hash: CLAIM, from: SENDER, sent: { nonce: 3, to: VAULT, input: CALL, value: "0" }, symbol: "USDC", amount: "10", claim }));
   const view = { kind: "ethereum", address: SENDER } as const;
 
   it("is listed as on its way while the chain has no answer", async () => {
@@ -170,10 +213,50 @@ describe("a Claim sent before the page was reloaded", () => {
     expect(useTransactionStore.getState().saved[0]).toMatchObject({ claimed: true });
   });
 
+  it("moves to its speed-up and is shown as done once that receipt holds the vault's claim event", async () => {
+    slots.set(`${SENDER}:3`, SPED_UP);
+    transactions.set(SPED_UP, { from: SENDER, nonce: 3, input: CALL });
+    receipts.set(SPED_UP, { status: "0x1", logs: claimStandard.logs });
+    await load(view);
+    await shows(() => expect(useTransactionStore.getState().saved).toMatchObject([{ hash: SPED_UP, claimed: true }]));
+  });
+
+  it("is shown as done when a replacement with other calldata, found while waiting, holds the vault's claim event", async () => {
+    minedCount = 0;
+    slots.set(`${SENDER}:3`, SPED_UP);
+    transactions.set(SPED_UP, { from: SENDER, nonce: 3, input: "0x" });
+    receipts.set(SPED_UP, { status: "0x1", logs: claimStandard.logs });
+    await load(view);
+    await shows(() => expect(useTransactionStore.getState().saved).toMatchObject([{ hash: SPED_UP, claimed: true }]));
+  });
+
+  it("is removed once its nonce is consumed and the node finds nothing in that slot", async () => {
+    minedCount = 4;
+    await load(view);
+    await shows(() => expect(stored()).toBe(0));
+  });
+
+  it("is removed once its nonce went to another transaction on a node that cannot name it", async () => {
+    slotLookup = false;
+    slots.set(`${SENDER}:3`, SPED_UP);
+    await load(view);
+    await shows(() => expect(stored()).toBe(0));
+  });
+
   it.each([
     ["it reverted", () => receipts.set(CLAIM, { status: "0x0" })],
     ["it was mined without the vault's claim event", () => receipts.set(CLAIM, { status: "0x1", logs: [] })],
-    ["its nonce went to another transaction", () => (mined = 4)],
+    ["its nonce went to another transaction while the node still knows it", () => {
+      transactions.set(CLAIM, { from: SENDER, nonce: 3, input: CALL });
+      transactions.set(SPED_UP, { from: SENDER, nonce: 3, input: "0x" });
+      slots.set(`${SENDER}:3`, SPED_UP);
+      receipts.set(SPED_UP, { status: "0x1" });
+    }],
+    ["its nonce went to another transaction", () => {
+      slots.set(`${SENDER}:3`, SPED_UP);
+      transactions.set(SPED_UP, { from: SENDER, nonce: 3, input: "0x" });
+      receipts.set(SPED_UP, { status: "0x1" });
+    }],
   ])("is removed once %s", async (_name, chain) => {
     chain();
     await load(view);
@@ -183,12 +266,15 @@ describe("a Claim sent before the page was reloaded", () => {
 });
 
 describe("a transfer sent before the page was reloaded", () => {
-  beforeEach(() => save({ type: "deposit", hash: HASH, from: "tb1qsender" }));
+  beforeEach(() => {
+    save({ type: "deposit", hash: HASH, from: "tb1qsender" });
+    bitcoin.set(HASH, { confirmed: false });
+  });
 
   it("is listed under its original hash for the account that sent it", async () => {
     await load({ kind: "bitcoin", bitcoinAddress: "tb1qsender", viaAddress: undefined });
     await shows(() => expect(history.transactions.map(({ txHash, status }) => [txHash, status])).toEqual([[HASH, "Pending"]]));
-    expect(get).not.toHaveBeenCalled();
+    expect(backend).not.toHaveBeenCalled();
   });
 
   it("is not listed for another Bitcoin account", async () => {
@@ -198,27 +284,57 @@ describe("a transfer sent before the page was reloaded", () => {
   });
 
   it("is listed once, with the backend's status, as soon as the backend reports it", async () => {
-    get.mockResolvedValueOnce(reported("Processed"));
+    backend.mockResolvedValueOnce(reported("Processed"));
     await load(ACCOUNTS);
     await shows(() => expect(history.transactions.map(({ txHash, status }) => [txHash, status])).toEqual([[HASH, "Processed"]]));
     await shows(() => expect(stored()).toBe(0));
   });
 
   it("stays saved when the backend reports it with a status this build does not know", async () => {
-    get.mockResolvedValueOnce(reported("Reorganised"));
+    backend.mockResolvedValueOnce(reported("Reorganised"));
     await load(ACCOUNTS);
     await shows(() => expect(history.transactions.map(({ status }) => status)).toEqual(["Unknown"]));
     expect(stored()).toBe(1);
   });
 
   it("stays listed, with the history marked unavailable, while the backend cannot be reached", async () => {
-    get.mockRejectedValueOnce(new Error("offline"));
+    backend.mockRejectedValueOnce(new Error("offline"));
     await load(ACCOUNTS);
     await shows(() => expect([listed(), history.isUnavailable]).toEqual([[HASH], true]));
   });
 
+  it("reads the history again by itself after the backend could not be reached", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      // Nothing saved: no open row keeps list refreshing.
+      localStorage.clear();
+      backend.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(reported("Processed"));
+      await load(ACCOUNTS);
+      await shows(() => expect(history.isUnavailable).toBe(true));
+      await act(async () => void (await vi.advanceTimersByTimeAsync(30_000)));
+      await shows(() => expect([history.isUnavailable, history.transactions.map(({ status }) => status)]).toEqual([false, ["Processed"]]));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stays marked unavailable while the read is tried again", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      localStorage.clear();
+      backend.mockRejectedValueOnce(new Error("offline")).mockReturnValueOnce(new Promise(() => {}));
+      await load(ACCOUNTS);
+      await shows(() => expect(history.isUnavailable).toBe(true));
+      await act(async () => void (await vi.advanceTimersByTimeAsync(30_000)));
+      await shows(() => expect(backend).toHaveBeenCalledTimes(2));
+      expect([history.isUnavailable, history.isLoading]).toEqual([true, true]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("stays listed, with the history marked unavailable, when the backend's answer is not a history", async () => {
-    get.mockResolvedValueOnce({ data: { success: true, data: { deposits: null, withdrawals: [] } } });
+    backend.mockResolvedValueOnce({ data: { success: true, data: { deposits: null, withdrawals: [] } } });
     await load(ACCOUNTS);
     await shows(() => expect([listed(), history.isUnavailable]).toEqual([[HASH], true]));
   });
@@ -227,5 +343,80 @@ describe("a transfer sent before the page was reloaded", () => {
     await load({ kind: "ethereum", address: SENDER });
     await settle();
     expect(history.transactions).toEqual([]);
+  });
+});
+
+describe("a USDC deposit sped up in the wallet before the page was reloaded", () => {
+  const SENT = `0x${"cd".repeat(32)}`;
+  const view = { kind: "ethereum", address: SENDER } as const;
+  // Node no longer knows first hash, and replacement was mined before page loaded.
+  beforeEach(() => {
+    save({ type: "deposit", chainId: SEPOLIA, hash: SENT, from: SENDER, symbol: "USDC", sent: { nonce: 4, to: VAULT, input: CALL, value: "0" } });
+    slots.set(`${SENDER}:4`, SPED_UP);
+    receipts.set(SPED_UP, { status: "0x1" });
+  });
+
+  it("moves to the hash it confirmed under", async () => {
+    transactions.set(SPED_UP, { from: SENDER, nonce: 4, input: CALL });
+    await load(view);
+    await shows(() => expect(listed()).toEqual([SPED_UP]));
+    expect(stored()).toBe(1);
+  });
+
+  it("is removed when its nonce went to a transaction with other calldata", async () => {
+    transactions.set(SPED_UP, { from: SENDER, nonce: 4, input: "0x" });
+    await load(view);
+    await shows(() => expect(history.transactions).toEqual([]));
+    expect(stored()).toBe(0);
+  });
+});
+
+describe("a Bitcoin deposit sent before the page was reloaded", () => {
+  const view = { kind: "bitcoin", bitcoinAddress: "tb1qsender", viaAddress: undefined } as const;
+  const saveSent = (ageMs: number) => save({ type: "deposit", hash: HASH, from: "tb1qsender", timestamp: Date.now() - ageMs });
+
+  it("is removed once the network no longer knows it", async () => {
+    saveSent(3_600_000);
+    await load(view);
+    await shows(() => expect(history.transactions).toEqual([]));
+    expect(stored()).toBe(0);
+  });
+
+  it("stays listed while the network does not know it yet: its broadcast may still be under way", async () => {
+    saveSent(0);
+    await load(view);
+    await settle();
+    expect(listed()).toEqual([HASH]);
+  });
+
+  it.each([
+    ["it waits in the mempool", { confirmed: false }],
+    ["it is confirmed", { confirmed: true }],
+    ["the network cannot be read", 503],
+  ] as const)("stays listed while %s", async (_name, answer) => {
+    saveSent(3_600_000);
+    bitcoin.set(HASH, answer);
+    await load(view);
+    await shows(() => expect(get).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`/tx/${HASH}$`)), expect.anything()));
+    await settle();
+    expect(listed()).toEqual([HASH]);
+  });
+
+  it("stays listed when the network's 'unknown' was asked during its broadcast and answered after it", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      saveSent(0);
+      get.mockImplementation((url: string, ...rest: unknown[]) => {
+        if (!url.includes("/tx/")) return backend(url, ...rest);
+        vi.setSystemTime(Date.now() + 3_600_000);
+        return Promise.reject(httpError(404));
+      });
+      await load(view);
+      await shows(() => expect(get).toHaveBeenCalled());
+      await settle();
+      expect(listed()).toEqual([HASH]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

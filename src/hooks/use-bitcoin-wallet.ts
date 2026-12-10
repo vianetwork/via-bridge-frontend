@@ -3,14 +3,13 @@
 import { useEffect } from "react";
 import { toast } from "sonner";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { addListener, AddressPurpose, BitcoinNetworkType, isProviderInstalled } from "sats-connect";
+import { AddressPurpose, BitcoinNetworkType, isProviderInstalled } from "sats-connect";
 import { BitcoinNetwork } from "@/services/bitcoin/types";
-import { askXverse, readBitcoinAccount, XVERSE } from "@/services/bitcoin/xverse";
+import { askXverse, onXverseChange, readBitcoinAccount, XVERSE } from "@/services/bitcoin/xverse";
 import { BRIDGE_CONFIG } from "@/services/config";
 import { isCancelled } from "@/utils/errors";
 
 const ACCOUNT_KEY = ["bitcoin-wallet", XVERSE] as const;
-const EVENTS = ["accountChange", "networkChange", "disconnect"] as const;
 
 const EXPECTED_NETWORK: Record<BitcoinNetwork, BitcoinNetworkType> = {
   [BitcoinNetwork.MAINNET]: BitcoinNetworkType.Mainnet,
@@ -31,7 +30,7 @@ export function useBitcoinWalletEvents(): void {
   // Previous answer is kept while wallet is read again: each event would otherwise release and bind listeners twice.
   const account = useQuery({
     queryKey: ACCOUNT_KEY,
-    queryFn: readBitcoinAccount,
+    queryFn: ({ signal }) => readBitcoinAccount(signal),
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,
     placeholderData: (previous) => previous,
@@ -39,13 +38,7 @@ export function useBitcoinWalletEvents(): void {
   const connected = account.data != null;
   useEffect(() => {
     if (!isProviderInstalled(XVERSE)) return;
-    const releases: (() => void)[] = [];
-    try {
-      for (const eventName of EVENTS) releases.push(addListener({ eventName, cb: () => void reread(queryClient) }, XVERSE));
-    } catch (error) {
-      console.warn("Xverse events are unavailable", error);
-    }
-    return () => releases.forEach((release) => release());
+    return onXverseChange(() => void reread(queryClient));
   }, [queryClient, connected]);
 }
 
@@ -57,7 +50,7 @@ export function useBitcoinWallet() {
       if (!isCancelled(error)) toast.error("Xverse", { description: error.message });
     },
   };
-  const account = useQuery({ queryKey: ACCOUNT_KEY, queryFn: readBitcoinAccount, staleTime: Number.POSITIVE_INFINITY, retry: false });
+  const account = useQuery({ queryKey: ACCOUNT_KEY, queryFn: ({ signal }) => readBitcoinAccount(signal), staleTime: Number.POSITIVE_INFINITY, retry: false });
   const connect = useMutation({
     mutationFn: () => askXverse("wallet_connect", { addresses: [AddressPurpose.Payment], message: "Connect to Via Bridge" }),
     ...settled,
