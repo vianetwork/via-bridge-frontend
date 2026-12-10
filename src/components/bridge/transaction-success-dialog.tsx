@@ -10,17 +10,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-
-/** Transfer that was sent, as success dialog shows it. */
-export interface TransactionResult {
-  txHash: string;
-  explorerUrl: string;
-  type: "deposit" | "withdraw";
-  amount: string;
-  tokenSymbol: string;
-  sourceNetworkName?: string;
-  destinationNetworkName?: string;
-}
+import type { TransactionResult } from "@/services/bridge/sent-transfer";
 
 interface TransactionSuccessDialogProps {
   /** Whether the dialog is open */
@@ -93,17 +83,19 @@ export function TransactionSuccessDialog({
         <div className="bg-muted/50 rounded-lg p-4 space-y-2 border border-border/50 mt-4">
           <div className="flex items-center justify-between">
             <p className="text-sm font-medium">Transaction Hash</p>
-            <a
-              href={explorerUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 text-xs text-primary hover:text-primary/80 font-medium"
-            >
-              View on Explorer
-              <ExternalLink className="h-3.5 w-3.5" />
-            </a>
+            {explorerUrl && (
+              <a
+                href={explorerUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-1.5 text-xs text-primary hover:text-primary/80 font-medium"
+              >
+                View on Explorer
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            )}
           </div>
-          <p className="font-mono text-xs bg-background/80 p-3 rounded-md break-all text-muted-foreground">
+          <p className="font-mono text-xs bg-background/80 p-3 rounded-md break-all select-all text-muted-foreground">
             {txHash}
           </p>
         </div>
@@ -114,17 +106,19 @@ export function TransactionSuccessDialog({
             Make Another {isDeposit ? "Deposit" : "Withdrawal"}
           </Button>
 
-          <Button variant="outline" asChild className="w-full">
-            <a
-              href={explorerUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center justify-center gap-2"
-            >
-              Track Transaction
-              <ExternalLink className="h-4 w-4" />
-            </a>
-          </Button>
+          {explorerUrl && (
+            <Button variant="outline" asChild className="w-full">
+              <a
+                href={explorerUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-center gap-2"
+              >
+                Track Transaction
+                <ExternalLink className="h-4 w-4" />
+              </a>
+            </Button>
+          )}
         </div>
       </DialogContent>
     </Dialog>

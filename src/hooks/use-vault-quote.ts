@@ -3,7 +3,7 @@
 import { erc4626Abi, formatUnits, type Address } from "viem";
 import { useReadContract } from "wagmi";
 import { useDebounce } from "@/hooks/use-debounce";
-import { EthereumSepolia } from "@/lib/wagmi/chains";
+import { EthereumSepolia } from "@/lib/networks";
 
 /** One chain read as form shows it. Failed read is never shown as 0 or as earlier answer. */
 export type Read<T> = { status: "idle" } | { status: "loading" } | { status: "error" } | { status: "ready"; value: T };

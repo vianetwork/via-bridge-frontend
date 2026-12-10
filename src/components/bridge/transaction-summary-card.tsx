@@ -1,19 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-
-type TransactionFeeKind = "networkGas" | "viaVerifier";
-
-/** What summary of one transfer shows. Amounts carry their unit. */
-export interface TransferSummary {
-  amount: string;
-  fee: string;
-  feeKind: TransactionFeeKind;
-  receive: string;
-  /** Receive figure is an estimate, not a promised payout. */
-  estimated: boolean;
-  note?: string;
-}
+import type { TransactionFeeKind, TransferSummary } from "@/services/bridge/types";
 
 const FEE_DESCRIPTION: Record<TransactionFeeKind, string> = {
   networkGas: "Estimated gas fee for the network transaction",

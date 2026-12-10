@@ -1,6 +1,5 @@
 import type { Config, Connector } from "wagmi";
 import { getConnection, watchConnection } from "wagmi/actions";
-import { FetchRequest, toUtf8String, type FetchGetUrlFunc } from "ethers";
 import { isAddressEqual, type Address } from "viem";
 
 type WalletRequest = (args: { method: string; params?: unknown }) => Promise<unknown>;
@@ -25,18 +24,6 @@ const READS = new Set([
   "eth_getBalance", "eth_getBlockByNumber", "eth_getCode", "eth_getTransactionByHash", "eth_getTransactionCount",
   "eth_getTransactionReceipt", "eth_maxPriorityFeePerGas",
 ]);
-
-const isBroadcast = (body: Uint8Array | null) => body !== null && toUtf8String(body).includes('"eth_sendRawTransaction"');
-
-/** Signed transaction inside JSON-RPC body, single call or batch. */
-function broadcastOf(body: Uint8Array | null): string | undefined {
-  if (!body) return undefined;
-  const calls: unknown = JSON.parse(toUtf8String(body));
-  for (const call of Array.isArray(calls) ? calls : [calls]) {
-    if (call?.method === "eth_sendRawTransaction" && typeof call.params?.[0] === "string") return call.params[0];
-  }
-  return undefined;
-}
 
 function hasRequest(provider: unknown): provider is { request: WalletRequest } {
   return typeof provider === "object" && provider !== null && "request" in provider && typeof provider.request === "function";
@@ -132,34 +119,6 @@ export async function createSendAttempt({ config, chainId, signal, reviewed }: {
         attempt.onPrompt();
         return provider.request(args);
       },
-    },
-
-    /**
-     * Via RPC connection whose broadcasts pass check, including each retry.
-     * Redirect is refused: ethers follows one with request that has lost these hooks.
-     */
-    viaRpc(
-      url: string,
-      send: FetchGetUrlFunc = FetchRequest.createGetUrlFunc({ redirect: "error" }),
-      /** Called with signed transaction in same turn in which it is handed to network. */
-      onBroadcast?: (rawTransaction: string) => void,
-    ): FetchRequest {
-      const request = new FetchRequest(url);
-      request.preflightFunc = async (pending) => {
-        if (isBroadcast(pending.body)) attempt.assertUnchanged(await attempt.readWallet());
-        return pending;
-      };
-      request.getUrlFunc = async (pending, cancel) => {
-        if (isBroadcast(pending.body)) {
-          attempt.assertAppState();
-          const raw = broadcastOf(pending.body);
-          if (raw) onBroadcast?.(raw);
-        }
-        const response = await send(pending, cancel);
-        if (response.statusCode >= 300 && response.statusCode < 400) throw new Error("The Via RPC answered with a redirect");
-        return response;
-      };
-      return request;
     },
   };
 

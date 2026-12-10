@@ -1,51 +1,48 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { formatUnits } from "ethers";
+import { formatUnits } from "viem";
 import { useConfig, useConnection } from "wagmi";
 import { useSwitchNetwork } from "@/hooks/use-switch-network";
-import ApprovalModal, { type TransferReview } from "@/components/approval-modal";
-import type { TransferSummary } from "@/components/bridge/transaction-summary-card";
-import { useRecipientWallet } from "@/components/address-field-with-wallet";
+import ApprovalModal from "@/components/approval-modal";
+import type { Direction, TransferReview, TransferSummary } from "@/services/bridge/types";
+import { useRecipientWallet } from "@/hooks/use-recipient-wallet";
 import { useConnectDialog } from "@/components/wallets/connect-dialog";
 import { useBtcBalance } from "@/hooks/use-btc-balance";
 import { useBitcoinWallet } from "@/hooks/use-bitcoin-wallet";
 import { useFeeEstimate, type FeeQuote } from "@/hooks/use-fee-estimate";
 import { useTransfer } from "@/hooks/use-transfer";
+import { abortable } from "@/lib/abortable";
 import { cn } from "@/lib/utils";
-import { ViaTestnet } from "@/lib/wagmi/chains";
+import { transactionExplorerUrl, ViaTestnet } from "@/lib/networks";
 import { VIA_RPC_URL } from "@/lib/wagmi/config";
 import { createSendAttempt, type ReviewedWallet } from "@/lib/wallet/send-attempt";
-import { BroadcastOutcomeUnknownError, getTransactionExplorerUrl } from "@/services/bitcoin/transaction";
+import { BroadcastOutcomeUnknownError } from "@/services/bitcoin/esplora";
 import type { BitcoinAccount } from "@/services/bitcoin/xverse";
 import { executeBitcoinDeposit } from "@/services/bridge/deposit";
-import { getEvmTxExplorerUrl } from "@/services/bridge/explorer";
 import { GetCurrentRoute } from "@/services/bridge/routes";
 import type { BridgeRoute } from "@/services/bridge/types";
 import { TransferUnconfirmedError, trackSentTransfer } from "@/services/bridge/sent-transfer";
-import { executeViaWithdrawal } from "@/services/bridge/withdraw";
-import { currentFee } from "@/services/api";
+import { currentFee } from "@/services/api/fee-estimation";
 import { BRIDGE_CONFIG } from "@/services/config";
-import { FEE_RESERVE_SATS, L1_BTC_DECIMALS, MIN_DEPOSIT_SATS, MIN_WITHDRAW_SATS } from "@/services/constants";
+import { FEE_RESERVE_SATS, L1_BTC_DECIMALS, MAX_SATS, MIN_DEPOSIT_SATS, MIN_WITHDRAW_SATS } from "@/services/constants";
 import { savedRowsOf } from "@/store/transaction-store";
-import { verifyRecipientAddress } from "@/utils/address";
+import { isBitcoinRecipient } from "@/utils/bitcoin-address";
+import { isEvmRecipient } from "@/utils/evm-address";
 import { parseAmountDraft } from "@/utils/token-amount";
-import {
-  AmountSlider,
-  AvailableBalanceDisplay,
-  BridgeModeTabs,
-  BridgeSubmitButton,
-  NetworkLaneSelector,
-  RecipientAddressSection,
-  SourceWalletBanner,
-  TransactionSuccessDialog,
-  TransactionSummaryCard,
-  TransferAmountInput,
-  type BridgeMode,
-} from "./index";
+import { AmountSlider } from "@/components/bridge/amount-slider";
+import { AvailableBalanceDisplay } from "@/components/bridge/available-balance-display";
+import { BridgeModeTabs } from "@/components/bridge/bridge-mode-tabs";
+import { BridgeSubmitButton } from "@/components/bridge/bridge-submit-button";
+import { NetworkLaneSelector } from "@/components/bridge/network-lane-selector";
+import { RecipientAddressSection } from "@/components/bridge/recipient-address-section";
+import { SourceWalletBanner } from "@/components/bridge/source-wallet-banner";
+import { TransactionSuccessDialog } from "@/components/bridge/transaction-success-dialog";
+import { TransactionSummaryCard } from "@/components/bridge/transaction-summary-card";
+import { TransferAmountInput } from "@/components/bridge/transfer-amount-input";
 
 interface BridgeFormProps {
-  initialMode?: BridgeMode;
+  initialMode?: Direction;
   className?: string;
 }
 
@@ -78,12 +75,8 @@ const summaryOf = (draft: string, unit: string, sats: bigint | undefined, fee: F
   estimated: false,
 });
 
-/** Explorer page of transaction sent from route's source network, or "" when that network has none. */
-const sourceExplorerUrl = (route: BridgeRoute, hash: string) =>
-  route.fromNetwork.type === "bitcoin" ? getTransactionExplorerUrl(hash, BRIDGE_CONFIG.defaultNetwork) : (getEvmTxExplorerUrl(route.fromNetwork, hash) ?? "");
-
 export function BridgeForm({ initialMode = "deposit", className }: BridgeFormProps) {
-  const [mode, setMode] = useState<BridgeMode>(initialMode);
+  const [mode, setMode] = useState<Direction>(initialMode);
   const [draft, setDraft] = useState("");
   const [manualRecipient, setManualRecipient] = useState<string | null>(null);
   const openConnect = useConnectDialog((state) => state.setOpen);
@@ -98,7 +91,7 @@ export function BridgeForm({ initialMode = "deposit", className }: BridgeFormPro
   const recipientWallet = useRecipientWallet(route.toNetwork.type === "evm" ? "via" : "bitcoin");
   const recipient = manualRecipient ?? recipientWallet.address ?? "";
 
-  const parsed = parseAmountDraft(draft, L1_BTC_DECIMALS);
+  const parsed = parseAmountDraft(draft, L1_BTC_DECIMALS, MAX_SATS);
   const sats = parsed.status === "valid" ? parsed.units : undefined;
   const fee = useFeeEstimate(mode, sats);
   const balance = useBtcBalance(route.fromNetwork.type, fromBitcoin ? bitcoin.account?.address : evm.address);
@@ -116,7 +109,6 @@ export function BridgeForm({ initialMode = "deposit", className }: BridgeFormPro
       fee.retry();
       throw new Error(`The fee is now ${now.toLocaleString()} sats. Review and submit again.`);
     }
-    const explorerUrlOf = (hash: string) => sourceExplorerUrl(route, hash);
     const common = { amount: btc(sats), symbol: route.token.symbol };
     const sendDeposit = (account: BitcoinAccount) =>
       trackSentTransfer(savedRowsOf(undefined, (hash) => ({ ...common, type: "deposit", hash, from: account.address })), (onSent) =>
@@ -126,6 +118,11 @@ export function BridgeForm({ initialMode = "deposit", className }: BridgeFormPro
       trackSentTransfer(savedRowsOf(ViaTestnet.id, (hash) => ({ ...common, type: "withdraw", chainId: ViaTestnet.id, hash, from: wallet.address })), async (onSent) => {
         const attempt = await createSendAttempt({ config, chainId: ViaTestnet.id, signal, reviewed: wallet });
         try {
+          // Loaded after attempt starts: its wallet watch covers download.
+          const writer = import("@/services/bridge/withdraw").catch((cause: unknown) => {
+            throw new Error("Could not load the withdrawal module. Check your connection or refresh the page, then try again.", { cause });
+          });
+          const { executeViaWithdrawal } = await abortable(writer, signal);
           return await executeViaWithdrawal({ attempt, chainId: ViaTestnet.id, rpcUrl: VIA_RPC_URL, sats, recipient, report, onSent });
         } finally {
           attempt.release();
@@ -134,10 +131,9 @@ export function BridgeForm({ initialMode = "deposit", className }: BridgeFormPro
     const sent = deposit ? bitcoinAccount && sendDeposit(bitcoinAccount) : evmWallet && sendWithdrawal(evmWallet);
     if (!sent) throw new Error(deposit ? "Connect Xverse first" : "Connect a wallet first");
     const { txHash } = await sent;
-    const explorerUrl = explorerUrlOf(txHash);
     return {
       txHash,
-      explorerUrl,
+      explorerUrl: transactionExplorerUrl(route.fromNetwork, txHash),
       type: route.direction,
       amount: draft,
       tokenSymbol: route.token.symbol,
@@ -151,7 +147,7 @@ export function BridgeForm({ initialMode = "deposit", className }: BridgeFormPro
     if (!source.isConnected) return `Connect your ${walletLabel} wallet to ${mode}`;
     if (!source.isCorrectNetwork) return `Switch to the correct ${walletLabel} network`;
     if (!recipient.trim()) return "Connect wallet or enter address manually";
-    if (!verifyRecipientAddress(recipient, route.toNetwork.type, BRIDGE_CONFIG.defaultNetwork)) return `Enter a valid ${route.toNetwork.displayName} address`;
+    if (!(route.toNetwork.type === "bitcoin" ? isBitcoinRecipient(recipient, BRIDGE_CONFIG.defaultNetwork) : isEvmRecipient(recipient))) return `Enter a valid ${route.toNetwork.displayName} address`;
     if (parsed.status === "empty") return "Enter transfer amount";
     if (parsed.status === "invalid") return parsed.error;
     if (parsed.units < minSats) return `Minimum amount is ${btc(minSats)} BTC (${minSats.toLocaleString()} sats)`;
@@ -165,7 +161,7 @@ export function BridgeForm({ initialMode = "deposit", className }: BridgeFormPro
   const canSubmit = validationMessage === "" && sats !== undefined && fee.status === "ready" && !transfer.isPending;
   const summary = summaryOf(draft, unit, sats, fee);
 
-  const changeMode = (next: BridgeMode) => {
+  const changeMode = (next: Direction) => {
     if (transfer.isPending) return;
     setMode(next);
     setDraft("");
@@ -193,7 +189,7 @@ export function BridgeForm({ initialMode = "deposit", className }: BridgeFormPro
   const cause = transfer.error instanceof TransferUnconfirmedError ? transfer.error.cause : transfer.error;
   const unknownOutcome = cause instanceof BroadcastOutcomeUnknownError ? cause : null;
   const sentHash = transfer.error instanceof TransferUnconfirmedError ? transfer.error.txHash : unknownOutcome?.txId;
-  const sentLink = sentHash && transfer.submitted ? sourceExplorerUrl(transfer.submitted.route, sentHash) : "";
+  const sentLink = sentHash && transfer.submitted && transactionExplorerUrl(transfer.submitted.route.fromNetwork, sentHash);
   const hasBalance = balance.sats !== undefined && balance.sats > 0n;
 
   return (

@@ -18,8 +18,8 @@ import {
 import { useConnectDialog } from "@/components/wallets/connect-dialog";
 import { useBitcoinWallet } from "@/hooks/use-bitcoin-wallet";
 import { env } from "@/lib/env";
-import { EthereumSepolia, ViaTestnet } from "@/lib/wagmi/chains";
-import { maskAddress } from "@/utils";
+import { EthereumSepolia, ViaTestnet } from "@/lib/networks";
+import { maskAddress } from "@/utils/mask-address";
 
 const EVM_LABELS: Record<number, string> = { [ViaTestnet.id]: "VIA", [EthereumSepolia.id]: "SEP" };
 

@@ -3,7 +3,7 @@ import { ExternalLink, Clock, CheckCircle, XCircle, RefreshCw, HelpCircle } from
 import { Fragment } from "react";
 import { formatDistanceToNow } from "date-fns";
 import { Button } from "@/components/ui/button";
-import type { Transaction } from "@/store/transaction-store";
+import type { Transaction } from "@/services/api/transactions";
 
 const PENDING = { Icon: Clock, iconClass: "text-gray-400", labelClass: "text-gray-400", label: "Pending:", text: "Transaction in mempool" };
 const PROCESSED = { Icon: CheckCircle, iconClass: "text-green-500", labelClass: "text-green-400", label: "Processed:", text: "Transaction completed successfully" };

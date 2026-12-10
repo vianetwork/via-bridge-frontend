@@ -5,16 +5,14 @@ import { useState } from "react";
 import { useConnection } from "wagmi";
 import { useConnectDialog } from "@/components/wallets/connect-dialog";
 import ApprovalModal from "@/components/approval-modal";
-import {
-  BridgeModeTabs,
-  NetworkLaneSelector,
-  TransferAmountInput,
-  TransactionSummaryCard,
-  AvailableBalanceDisplay,
-  AmountSlider,
-  SourceWalletBanner,
-  TransactionSuccessDialog,
-} from "@/components/bridge";
+import { BridgeModeTabs } from "@/components/bridge/bridge-mode-tabs";
+import { NetworkLaneSelector } from "@/components/bridge/network-lane-selector";
+import { TransferAmountInput } from "@/components/bridge/transfer-amount-input";
+import { TransactionSummaryCard } from "@/components/bridge/transaction-summary-card";
+import { AvailableBalanceDisplay } from "@/components/bridge/available-balance-display";
+import { AmountSlider } from "@/components/bridge/amount-slider";
+import { SourceWalletBanner } from "@/components/bridge/source-wallet-banner";
+import { TransactionSuccessDialog } from "@/components/bridge/transaction-success-dialog";
 import { TransactionHistory } from "@/components/transaction-history";
 import { Button } from "@/components/ui/button";
 import { ChevronDown, ChevronUp, Clock } from "lucide-react";

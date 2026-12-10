@@ -4,7 +4,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { computeWithdrawalPayloadHash } from "@/utils/payload-hash";
-import { useTransactionStore, type SavedRow, type Transaction } from "@/store/transaction-store";
+import { useTransactionStore, type SavedRow } from "@/store/transaction-store";
+import type { Transaction } from "@/services/api/transactions";
 import { useClaim, useClaimStatuses } from "./use-claim";
 
 const { post, vaultSays } = vi.hoisted(() => {

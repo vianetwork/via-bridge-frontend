@@ -49,7 +49,13 @@ describe("parseAmountDraft", () => {
     expect(error(draft)).toBe("Enter an amount greater than 0");
   });
 
-  it.each([".", ",", "abc", "-1", "1e3", "0x10", "1 000", "١"])("refuses %j", (draft) => {
+  it("refuses an amount beyond the bound it is given", () => {
+    const parsed = parseAmountDraft("21000000.00000001", 8, 2_100_000_000_000_000n);
+    expect(parsed).toEqual({ status: "invalid", error: "Amount is too large" });
+    expect(parseAmountDraft("21000000", 8, 2_100_000_000_000_000n)).toEqual({ status: "valid", units: 2_100_000_000_000_000n });
+  });
+
+  it.each([".", ",", "abc", "-1", "-0", "+1", "1e3", "0x10", "1 000", "١", "1.abcdefghij"])("refuses %j", (draft) => {
     expect(error(draft)).toBe("Invalid amount");
   });
 

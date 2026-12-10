@@ -1,4 +1,6 @@
 import { addListener, AddressPurpose, BitcoinNetworkType, DefaultAdaptersInfo, isProviderInstalled, request, RpcErrorCode } from "sats-connect";
+import { abortable } from "@/lib/abortable";
+import { WalletRejectedError } from "@/utils/errors";
 
 /** Wallet every Bitcoin request is addressed to: another installed Bitcoin wallet never answers. */
 export const XVERSE = DefaultAdaptersInfo.xverse.id;
@@ -7,14 +9,6 @@ export interface BitcoinAccount {
   address: string;
   publicKey: string;
   network: BitcoinNetworkType;
-}
-
-/** Person declined in wallet. It is their answer, not failure to report. */
-export class WalletRejectedError extends Error {
-  constructor() {
-    super("Rejected in the wallet");
-    this.name = "WalletRejectedError";
-  }
 }
 
 type Method = Parameters<typeof request>[0];
@@ -30,17 +24,6 @@ export async function askXverse<M extends Method>(method: M, params: Parameters<
 /** Longest wait for silent account read. */
 // Xverse that does not answer leaves request open: it cannot be withdrawn.
 const XVERSE_READ_MS = 5_000;
-
-// Adapted from Deno std abortablePromise (`Promise.withResolvers` replaced by executor: this build's browsers lack it).
-// Late result stays observed through race, and listener goes on settle:
-// https://github.com/denoland/std/blob/f834d0223364361169314833e3c7a8f62ce11d58/async/abortable.ts#L126-L137
-function abortable<T>(p: Promise<T>, signal: AbortSignal): Promise<T> {
-  let abort!: () => void;
-  const promise = new Promise<never>((_, reject) => (abort = () => reject(signal.reason)));
-  if (signal.aborted) abort();
-  signal.addEventListener("abort", abort, { once: true });
-  return Promise.race([promise, p]).finally(() => signal.removeEventListener("abort", abort));
-}
 
 /**
  * Reads connected account without prompting.

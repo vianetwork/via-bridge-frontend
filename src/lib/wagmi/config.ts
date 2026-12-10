@@ -1,10 +1,10 @@
 import { createConfig, http, type Config } from "wagmi";
 import { walletConnect } from "wagmi/connectors";
-import { EthereumSepolia, VIA_CHAIN, ViaTestnet } from "@/lib/wagmi/chains";
+import { NETWORK } from "@/services/config";
 import { env } from "@/lib/env";
 
 /** Via RPC of this build's network. Regtest shares chain id with testnet4 and must never reach public node. */
-export const VIA_RPC_URL = VIA_CHAIN[env().NEXT_PUBLIC_NETWORK].rpcUrls.default.http[0];
+export const VIA_RPC_URL = NETWORK.via.chain.rpcUrls.default.http[0];
 
 /**
  * Browser wallets are found by wagmi through EIP-6963.
@@ -12,11 +12,11 @@ export const VIA_RPC_URL = VIA_CHAIN[env().NEXT_PUBLIC_NETWORK].rpcUrls.default.
  */
 export const wagmiConfig: Config = createConfig({
   // Wallet is told about this build's Via chain: on regtest it must not add public node under same chain id.
-  chains: [VIA_CHAIN[env().NEXT_PUBLIC_NETWORK], EthereumSepolia],
+  chains: [NETWORK.via.chain, NETWORK.ethereum.chain],
   ssr: true,
   transports: {
-    [ViaTestnet.id]: http(VIA_RPC_URL),
-    [EthereumSepolia.id]: http(),
+    [NETWORK.via.chain.id]: http(VIA_RPC_URL),
+    [NETWORK.ethereum.chain.id]: http(),
   },
   connectors: [],
 });

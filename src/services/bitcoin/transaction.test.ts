@@ -2,13 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as btc from "@scure/btc-signer";
 import { base64, hex } from "@scure/base";
 import { AxiosError, type AxiosResponse } from "axios";
-import {
-  BroadcastOutcomeUnknownError,
-  broadcastTransaction,
-  buildDepositTransaction,
-  depositFeeRate,
-  finalizeSignedDeposit,
-} from "./transaction";
+import { BroadcastOutcomeUnknownError, broadcastTransaction, depositFeeRate } from "./esplora";
+import { buildDepositTransaction, finalizeSignedDeposit } from "./transaction";
 import { BitcoinNetwork } from "./types";
 
 const post = vi.hoisted(() => vi.fn());

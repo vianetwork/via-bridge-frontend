@@ -2,7 +2,7 @@
 
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { useBalance as useEvmBalance } from "wagmi";
-import { ViaTestnet } from "@/lib/wagmi/chains";
+import { ViaTestnet } from "@/lib/networks";
 import { getUTXOs } from "@/services/bitcoin/utxo";
 import { BRIDGE_CONFIG } from "@/services/config";
 import { L1_BTC_DECIMALS, L2_BTC_DECIMALS } from "@/services/constants";

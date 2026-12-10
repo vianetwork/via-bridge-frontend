@@ -18,3 +18,9 @@ The Oxlint rules come from the official migration tool (`@oxlint/migrate`) run o
 - Three checks are lost: `semi` and `semi-style` (Oxfmt takes over semicolons) and one Next.js rule, `no-location-assign-relative-destination`.
 - The first Oxfmt run rewrites most files in one commit. That commit goes into `.git-blame-ignore-revs`.
 - If the app moves to Vue, Oxlint cannot lint Vue templates today, so ESLint would return for those.
+
+## Amendment: what the move found
+
+- Two more checks have no Oxlint target: `react/require-render-return` (nursery only) and `react/no-deprecated` (type-aware only). Neither matches code in this repository.
+- Oxlint's `react/purity` and `nextjs/no-html-link-for-pages` found one case each that ESLint missed.
+- The first Oxfmt run changes about 3,900 lines in 118 files. It lands as its own pull request, whose merge commit goes into `.git-blame-ignore-revs`. Until then `npm run format` exists and is not a gate.

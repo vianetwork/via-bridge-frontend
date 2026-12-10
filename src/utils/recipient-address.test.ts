@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { verifyRecipientAddress } from "./address";
+import { isBitcoinRecipient } from "./bitcoin-address";
+import { isEvmRecipient } from "./evm-address";
 import { BitcoinNetwork } from "@/services/bitcoin/types";
 
 // Vectors from BIP173 and BIP350. None come from scure.
@@ -11,9 +12,9 @@ const TESTNET_TAPROOT = "tb1pqqqqp399et2xygdj5xreqhjjvcmzhxw4aywxecjdzew6hylgvse
 const MAINNET_P2WPKH = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4";
 const REGTEST_P2WPKH = "bcrt1qw508d6qejxtdg4y5r3zarvary0c5xw7kygt080";
 
-const bitcoin = (address: string, network: BitcoinNetwork) => verifyRecipientAddress(address, "bitcoin", network);
+const bitcoin = isBitcoinRecipient;
 
-describe("verifyRecipientAddress for Bitcoin", () => {
+describe("isBitcoinRecipient", () => {
   it("accepts SegWit and Taproot addresses of the network", () => {
     expect(bitcoin(TESTNET_P2WPKH, BitcoinNetwork.TESTNET)).toBe(true);
     expect(bitcoin(TESTNET_P2WSH, BitcoinNetwork.TESTNET)).toBe(true);
@@ -42,10 +43,10 @@ describe("verifyRecipientAddress for Bitcoin", () => {
   });
 });
 
-describe("verifyRecipientAddress for EVM", () => {
+describe("isEvmRecipient", () => {
   it("accepts an address and refuses system contracts and malformed text", () => {
-    expect(verifyRecipientAddress(`0x${"11".repeat(20)}`, "evm", BitcoinNetwork.TESTNET)).toBe(true);
-    expect(verifyRecipientAddress("0x000000000000000000000000000000000000800a", "evm", BitcoinNetwork.TESTNET)).toBe(false);
-    expect(verifyRecipientAddress("0x1234", "evm", BitcoinNetwork.TESTNET)).toBe(false);
+    expect(isEvmRecipient(`0x${"11".repeat(20)}`)).toBe(true);
+    expect(isEvmRecipient("0x000000000000000000000000000000000000800a")).toBe(false);
+    expect(isEvmRecipient("0x1234")).toBe(false);
   });
 });

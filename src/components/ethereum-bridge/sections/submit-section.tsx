@@ -1,11 +1,11 @@
 "use client";
 
 import AddressFieldWithWallet from "@/components/address-field-with-wallet";
-import type { BridgeMode } from "@/components/bridge/bridge-mode-tabs";
+import type { Direction } from "@/services/bridge/types";
 import { BridgeSubmitButton } from "@/components/bridge/bridge-submit-button";
 
 interface SubmitSectionProps {
-  mode: BridgeMode;
+  mode: Direction;
   manualRecipient: string | null;
   onManualRecipientChange: (value: string | null) => void;
   canSubmit: boolean;

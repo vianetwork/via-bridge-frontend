@@ -1,5 +1,6 @@
 import { WalletChangedError } from "@/lib/wallet/send-attempt";
-import { broadcastTransaction, buildDepositTransaction, fetchDepositFeeRate, finalizeSignedDeposit } from "@/services/bitcoin/transaction";
+import { broadcastTransaction, fetchDepositFeeRate } from "@/services/bitcoin/esplora";
+import { buildDepositTransaction, finalizeSignedDeposit } from "@/services/bitcoin/transaction";
 import { getUTXOs } from "@/services/bitcoin/utxo";
 import { askXverse, onXverseChange, readBitcoinAccount, type BitcoinAccount } from "@/services/bitcoin/xverse";
 import { BRIDGE_CONFIG } from "@/services/config";

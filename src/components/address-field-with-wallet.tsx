@@ -2,31 +2,9 @@
 
 import { AlertTriangle, Wallet, Copy, CheckCircle2 } from "lucide-react";
 import { useState, type ChangeEvent } from "react";
-import { useConnection } from "wagmi";
 import { useConnectDialog } from "@/components/wallets/connect-dialog";
-import { useBitcoinWallet } from "@/hooks/use-bitcoin-wallet";
-import { maskAddress } from "@/utils";
-
-type Mode = "via" | "bitcoin" | "ethereum";
-
-/**
- * Wallet that offers Recipient. `address` is set only when it is usable as one:
- * Bitcoin address belongs to one network: wallet on another network offers none.
- */
-export function useRecipientWallet(mode: Mode) {
-  const evm = useConnection();
-  const bitcoin = useBitcoinWallet();
-  if (mode === "bitcoin") {
-    return {
-      connected: bitcoin.account !== null,
-      correctNetwork: bitcoin.isCorrectNetwork,
-      address: bitcoin.isCorrectNetwork ? bitcoin.account?.address : undefined,
-      connect: () => bitcoin.connect.mutate(),
-      switchNetwork: () => bitcoin.switchNetwork.mutate(),
-    };
-  }
-  return { connected: evm.address !== undefined, correctNetwork: true, address: evm.address as string | undefined, connect: undefined, switchNetwork: undefined };
-}
+import { useRecipientWallet, type Mode } from "@/hooks/use-recipient-wallet";
+import { maskAddress } from "@/utils/mask-address";
 
 interface AddressFieldWithWalletProps {
   mode: Mode;

@@ -4,12 +4,12 @@
 import type { MouseEvent } from 'react';
 
 import { cn } from '@/lib/utils';
+import type { Direction } from '@/services/bridge/types';
 
-export type BridgeMode = 'deposit' | 'withdraw';
 
 interface BridgeModeTabsProps {
-  mode: BridgeMode;
-  onModeChange: (mode: BridgeMode) => void;
+  mode: Direction;
+  onModeChange: (mode: Direction) => void;
   className?: string;
   withdrawBadgeCount?: number;
   onWithdrawBadgeClick?: () => void;
