@@ -8,7 +8,8 @@ import {
   readBitcoinAccount,
   type BitcoinAccount,
 } from "@/services/bitcoin/xverse";
-import { BRIDGE_CONFIG } from "@/services/config";
+import { UNCONFIGURED } from "./routes";
+import { BRIDGE_CONFIG, NETWORK } from "@/services/config";
 import type { TransferStep } from "./types";
 
 /**
@@ -27,11 +28,13 @@ export async function executeBitcoinDeposit({
   recipient: string;
   sats: bigint;
   signal: AbortSignal;
-  report: (step: TransferStep) => void;
+  report: (step: TransferStep, note?: string) => void;
   /** Called with transaction id before broadcast: id stays known when broadcast outcome is not. */
   onSent: (txId: string) => void;
 }): Promise<{ txHash: string }> {
   const network = BRIDGE_CONFIG.defaultNetwork;
+  const { bridgeAddress } = NETWORK.bitcoin;
+  if (!bridgeAddress) throw new Error(UNCONFIGURED);
   // Subscribed before first await: change during preparation or prompt stays latched if wallet returns to old account.
   let changed: WalletChangedError["change"] | undefined;
   const release = onXverseChange((change) => (changed ??= change));
@@ -46,19 +49,20 @@ export async function executeBitcoinDeposit({
   try {
     const [utxos, feeRate] = await Promise.all([
       getUTXOs(account.address, network, signal),
-      fetchDepositFeeRate(network, BRIDGE_CONFIG.maxFeeRate, signal),
+      fetchDepositFeeRate(network, signal),
     ]);
     const deposit = buildDepositTransaction({
       utxos,
       payment: account,
-      bridgeAddress: BRIDGE_CONFIG.addresses[network],
+      bridgeAddress,
       recipient,
       sats,
       feeRate,
       network,
     });
     assertReviewed(await readBitcoinAccount(signal));
-    report("SigningTransfer");
+    const minerFee = `Bitcoin miner fee: ${deposit.fee.toLocaleString()} sats, paid in addition to the deposit.`;
+    report("SigningTransfer", minerFee);
     const signed = await askXverse("signPsbt", {
       psbt: deposit.psbtBase64,
       signInputs: {
@@ -68,7 +72,7 @@ export async function executeBitcoinDeposit({
     });
     const { rawTx, txId } = finalizeSignedDeposit(deposit.tx, signed.psbt);
     assertReviewed(await readBitcoinAccount(signal));
-    report("Broadcasting");
+    report("Broadcasting", minerFee);
     onSent(txId);
     await broadcastTransaction({ rawTx, txId, network });
     return { txHash: txId };

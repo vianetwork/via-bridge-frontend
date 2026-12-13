@@ -14,3 +14,9 @@ A Bitcoin **Deposit** follows the same rule. Xverse signs, and the bridge broadc
 
 - wagmi `writeContract` alone: checks the network at send time, but not the selected wallet.
 - Staying on ethers with a wrapper around the provider's request: works, but keeps a second send stack next to viem.
+
+## Bitcoin miner fee
+
+On testnet4, accept up to and including 10,000 sat/vB. Show the miner fee during wallet review separately from the Via verifier fee. Check the requested rate, the selected transaction including any change folded into the fee, and the final signed size before broadcast. A shorter signature can raise the effective rate. The original inputs determine the fee because wallet-supplied input amounts are outside the unsigned transaction.
+
+There is no percentage warning on testnet4. Mainnet’s separate confirmation threshold and hard limit remain open.

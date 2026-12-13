@@ -24,6 +24,8 @@ import {
   transactionByNonce,
 } from "@/services/ethereum/execute";
 import {
+  type ReportedHistory,
+  type Transaction,
   fetchEthUserTransactions,
   fetchUserTransactions,
   mapApiTransactionsToAppFormat,
@@ -36,7 +38,6 @@ import {
   type SavedRow,
   type SentTransaction,
 } from "@/store/transaction-store";
-import type { Transaction } from "@/services/api/transactions";
 import { refreshAfterTransfer } from "@/utils/queries";
 
 const REFRESH_MS = 30_000;
@@ -277,8 +278,9 @@ function useSentTransferOutcomes(saved: SavedRow[]): void {
  * Claims are never reported.
  */
 const refetchIntervalFor =
-  (bitcoin: boolean) => (query: { state: { data?: History; status: string } }) => {
+  (bitcoin: boolean) => (query: { state: { data?: ReportedHistory; status: string } }) => {
     if (query.state.status === "error") return REFRESH_MS;
+    // Saved transfers omit the recipient, who may now be viewing this bridge.
     const saved = useTransactionStore
       .getState()
       .saved.some((row) => row.type !== "claim" && isBitcoinTransaction(row) === bitcoin);
@@ -288,30 +290,39 @@ const refetchIntervalFor =
       : false;
   };
 
-/** Rows backend reported, and whether it sent rows too malformed to show. */
-interface History {
-  transactions: Transaction[];
-  partial: boolean;
-}
-
-async function fetchHistory(source: HistorySource, signal: AbortSignal): Promise<History> {
+async function fetchHistory(source: HistorySource, signal: AbortSignal): Promise<ReportedHistory> {
   if (source.kind === "ethereum") {
     return source.address
       ? mapEthApiTransactionsToAppFormat(await fetchEthUserTransactions(source.address, signal))
       : { transactions: [], partial: false };
   }
-  if (!source.bitcoinAddress || !source.viaAddress) return { transactions: [], partial: false };
-  const { transactions, partial } = mapApiTransactionsToAppFormat(
+  return mapApiTransactionsToAppFormat(
     await fetchUserTransactions(source.bitcoinAddress, source.viaAddress, signal),
   );
-  return {
-    transactions: transactions.map((transaction) => ({ ...transaction, symbol: "BTC" })),
-    partial,
-  };
+}
+
+function creditedBalances(source: HistorySource, next: Transaction[], previous?: Transaction[]) {
+  // The first history read can see a credit that raced the initial balance read.
+  const paid = (tx: Transaction) =>
+    tx.status === (source.kind === "bitcoin" ? "Processed" : "ExecutedOnL2");
+  const known = new Set(previous?.filter(paid).map((tx) => tx.id));
+  const credited = (type: Transaction["type"]) =>
+    next.some((tx) => tx.type === type && paid(tx) && !known.has(tx.id));
+  const chainId = ViaTestnet.id;
+  if (source.kind === "ethereum") {
+    const balance = { chainId, functionName: "balanceOf", args: [source.address] };
+    return credited("deposit") ? [["readContract", balance]] : [];
+  }
+  const { bitcoinAddress, viaAddress } = source;
+  return [
+    bitcoinAddress &&
+      credited("withdraw") && ["bitcoin-balance", BRIDGE_CONFIG.defaultNetwork, bitcoinAddress],
+    viaAddress && credited("deposit") && ["balance", { chainId, address: viaAddress }],
+  ];
 }
 
 /**
- * Deposits, withdrawals and claims of connected accounts: Bitcoin for Bitcoin and Via account, USDC for one EVM account.
+ * Deposits, withdrawals and claims of connected accounts: Bitcoin for either Bitcoin or Via, USDC for one EVM account.
  * Accounts are part of key: change of account starts fresh list.
  */
 export function useTransactionHistory(source: HistorySource) {
@@ -319,7 +330,20 @@ export function useTransactionHistory(source: HistorySource) {
     source.kind === "bitcoin" ? [source.bitcoinAddress, source.viaAddress] : [source.address];
   const query = useQuery({
     queryKey: ["history", source.kind, ...accounts],
-    queryFn: accounts.every(Boolean) ? ({ signal }) => fetchHistory(source, signal) : skipToken,
+    queryFn: accounts.some(Boolean)
+      ? async ({ client, signal, queryKey }) => {
+          const previous = client.getQueryData<ReportedHistory>(queryKey);
+          const next = await fetchHistory(source, signal);
+          if (signal.aborted) return next;
+          for (const key of creditedBalances(source, next.transactions, previous?.transactions)) {
+            if (!key) continue;
+            // Invalidation alone reuses a pending first read that may predate the credit.
+            await client.cancelQueries({ queryKey: key, type: "active" });
+            void client.invalidateQueries({ queryKey: key });
+          }
+          return next;
+        }
+      : skipToken,
     refetchInterval: refetchIntervalFor(source.kind === "bitcoin"),
   });
   return {

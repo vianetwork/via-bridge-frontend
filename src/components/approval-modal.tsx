@@ -1,16 +1,16 @@
 "use client";
 
 import { useId } from "react";
-import Image from "next/image";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { Loader2 } from "lucide-react";
-import type { TokenInfo, TransferReview, TransferStep } from "@/services/bridge/types";
+import { ArrowRight, Loader2 } from "lucide-react";
+import type { TransferReview, TransferStep } from "@/services/bridge/types";
 import { TransactionSummaryCard } from "@/components/bridge/transaction-summary-card";
 
 type Props = {
   open: boolean;
   /** Where transfer is. "Signing" step means wallet's prompt is open. */
   step: TransferStep;
+  note?: string;
   /** Present only while Cancel stops transfer: before first wallet prompt. */
   onCancel?: () => void;
   review: TransferReview;
@@ -43,23 +43,7 @@ const STEP_TEXT: Record<TransferStep, { title: string; detail: string }> = {
   },
 };
 
-function TokenIcon({ token, textClass }: { token: TokenInfo; textClass: string }) {
-  if (token.symbol === "BTC")
-    return <span className={`${textClass} font-bold text-slate-900`}>₿</span>;
-  if (token.icon?.startsWith("/"))
-    return (
-      <Image
-        src={token.icon}
-        alt={token.symbol}
-        width={48}
-        height={48}
-        className="w-full h-full object-contain"
-      />
-    );
-  return <span className={`${textClass} font-bold text-slate-900`}>{token.symbol.charAt(0)}</span>;
-}
-
-export default function ApprovalModal({ open, step, onCancel, review }: Props) {
+export default function ApprovalModal({ open, step, note, onCancel, review }: Props) {
   const { title, detail } = STEP_TEXT[step];
   const titleId = useId();
   const descId = useId();
@@ -80,7 +64,7 @@ export default function ApprovalModal({ open, step, onCancel, review }: Props) {
                 {title}
               </h2>
               <p id={descId} className="mt-1 text-sm text-slate-600">
-                {detail}
+                {detail} {note}
               </p>
             </div>
 
@@ -92,87 +76,18 @@ export default function ApprovalModal({ open, step, onCancel, review }: Props) {
                   <div className="text-base font-semibold text-slate-900">
                     {review.fromNetwork.displayName}
                   </div>
-                  <svg
-                    className="w-5 h-5 text-slate-400"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                    aria-hidden
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth="2"
-                      d="M17 8l4 4m0 0l-4 4m4-4H3"
-                    />
-                  </svg>
+                  <ArrowRight className="size-5 text-slate-400" aria-hidden />
                   <div className="text-base font-semibold text-slate-900">
                     {review.toNetwork.displayName}
                   </div>
                 </div>
               </div>
 
-              {/*Amount*/}
-              <div className="space-y-4 mb-6">
-                <div className="grid grid-cols-3 gap-4">
-                  {/* From */}
-                  <div className="text-center">
-                    <div
-                      className="w-12 h-12 mx-auto rounded-full bg-slate-100 flex items-center justify-center mb-2 shadow-xs overflow-hidden"
-                      aria-hidden
-                    >
-                      <TokenIcon token={review.fromToken} textClass="text-lg" />
-                    </div>
-                    <div className="text-base font-bold text-slate-900">{review.amount}</div>
-                  </div>
-
-                  {/* Arrow */}
-                  <div className="flex items-center justify-center">
-                    <div className="w-9 h-9 bg-white border border-slate-200 shadow-xs rounded-full flex items-center justify-center">
-                      <svg
-                        className="w-5 h-5 text-slate-500"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                        aria-hidden
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2.5}
-                          d="M13 7l5 5m0 0l-5 5m5-5H6"
-                        />
-                      </svg>
-                    </div>
-                  </div>
-
-                  {/*To*/}
-                  <div className="text-center">
-                    <div
-                      className="w-12 h-12 mx-auto rounded-full bg-slate-100 flex items-center justify-center mb-2 shadow-xs overflow-hidden"
-                      aria-hidden
-                    >
-                      <TokenIcon token={review.toToken} textClass="text-base" />
-                    </div>
-                    <div className="text-base font-bold text-slate-900">{review.receive}</div>
-                  </div>
-                </div>
-
-                {/*Summary*/}
-                <TransactionSummaryCard summary={review} />
-              </div>
-
-              {/* Details */}
-              <div className="grid gap-3">
-                <div className="flex justify-between items-center">
-                  <span className="text-sm font-medium text-slate-700">Route</span>
-                  <span className="inline-flex items-center gap-2 text-xs font-semibold text-green-700 bg-green-50 rounded-full px-3 py-1 border border-green-200 shadow-xs">
-                    Optimal
-                  </span>
-                </div>
+              <TransactionSummaryCard summary={review} />
+              <div className="mt-4">
                 <div className="flex justify-between items-center gap-3">
                   <span className="text-sm font-medium text-slate-700">Recipient</span>
-                  <span className="text-sm font-semibold text-slate-900 font-mono">
+                  <span className="text-sm font-semibold text-slate-900 font-mono break-all">
                     {review.recipient}
                   </span>
                 </div>
@@ -187,7 +102,7 @@ export default function ApprovalModal({ open, step, onCancel, review }: Props) {
                   className="text-sm text-slate-900 font-medium flex-1 truncate"
                   aria-live="polite"
                 >
-                  {title}
+                  {title} <span className="sr-only">{note}</span>
                 </div>
                 <button
                   type="button"

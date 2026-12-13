@@ -44,6 +44,8 @@ export const KNOWN_VAULTS = {
   usdcYield: "0x15Cc81D136277b5D38f75151dD5D0DB0571526Fc",
 } as const;
 
+export const USDC_DECIMALS = 6;
+
 /** Assets of form. `active` opens asset for new transfers. */
 export const SUPPORTED_ASSETS: SupportedAsset[] = [
   {
@@ -51,7 +53,7 @@ export const SUPPORTED_ASSETS: SupportedAsset[] = [
     name: "USD Coin",
     l2ValueSymbol: "vUSDC", // L2 yield token symbol
     icon: "/logos/tokens/usdc.png",
-    decimals: 6,
+    decimals: USDC_DECIMALS,
     minAmount: "0.000001", // Minimum amount to deposit/withdraw (0.000001 USDC)
     active: true,
     addresses: {

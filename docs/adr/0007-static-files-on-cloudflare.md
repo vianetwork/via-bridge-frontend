@@ -4,8 +4,8 @@ status: accepted
 
 # The app is static files on Cloudflare
 
-The bridge is built as a Next.js static export and served by Cloudflare Workers Static Assets. It moved off Vercel to save hosting cost: everything the app does runs in the browser, so it needs no server, and Cloudflare serves static files for free.
+Next.js exports static pages. Cloudflare Workers Static Assets serves them with response headers from `out/_headers`. The app needs no Next.js server features.
 
-## Consequences
+Static Assets handles missing files. The only Worker route is the public `POST /csp-report`. Anyone can submit a report. A matching document origin filters unrelated reports without authenticating the sender. Each accepted batch logs only directives, blocked origins or browser labels, and known document paths. Invocation logs are disabled.
 
-Server features are off the table: route handlers, middleware, server actions, `cookies()` and `headers()`. Response headers and the CSP are written into `out/_headers` after each build.
+Keep CSP report-only through preview and real-wallet verification. When enforcing, send a second report-only policy only for a different proposed restriction.

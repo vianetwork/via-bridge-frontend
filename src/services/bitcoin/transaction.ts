@@ -1,6 +1,7 @@
 import * as btc from "@scure/btc-signer";
 import { base64, hex } from "@scure/base";
-import { BTC_NETWORK_PARAMS } from "@/services/networks/bitcoin";
+import { getPrevOut, toVsize } from "@scure/btc-signer/transaction.js";
+import { BTC_NETWORK_PARAMS, checkDepositFee, depositFeeLimit } from "@/services/networks/bitcoin";
 import type { BitcoinNetwork, UTXO } from "./types";
 
 interface DepositTransactionParams {
@@ -48,7 +49,7 @@ export function buildDepositTransaction({
     { address: bridgeAddress, amount: sats },
     { script: btc.Script.encode(["RETURN", hex.decode(recipient.slice(2))]), amount: 0n },
   ];
-  const selected = btc.selectUTXO(inputs, outputs, "default", {
+  const options = {
     changeAddress: payment.address,
     // Change output below dust limit would block broadcast: that remainder goes to fee.
     alwaysChange: false,
@@ -57,16 +58,20 @@ export function buildDepositTransaction({
     createTx: true,
     network: params,
     allowUnknownOutputs: true,
-  });
-  if (!selected?.tx || selected.fee === undefined) {
+  };
+  let selected = btc.selectUTXO(inputs, outputs, "default", options);
+  // Dust can push the first selection over the ceiling even when a smaller coin fits.
+  if (selected?.tx && selected.tx.fee > depositFeeLimit(toVsize(selected.weight))) {
+    const smaller = btc.selectUTXO(inputs, outputs, "accumSmallest", options);
+    if (smaller?.tx && smaller.tx.fee < selected.tx.fee) selected = smaller;
+  }
+  if (!selected?.tx) {
     throw new Error("Not enough Bitcoin for this amount and the network fee");
   }
-  return {
-    tx: selected.tx,
-    psbtBase64: base64.encode(selected.tx.toPSBT(0)),
-    fee: selected.fee,
-    inputCount: selected.inputs.length,
-  };
+  const { tx } = selected;
+  const fee = tx.fee;
+  checkDepositFee(fee, toVsize(selected.weight));
+  return { tx, psbtBase64: base64.encode(tx.toPSBT(0)), fee, inputCount: tx.inputsLength };
 }
 
 /**
@@ -83,10 +88,14 @@ export function finalizeSignedDeposit(
       "The wallet returned a different transaction than the one shown. Nothing was sent.",
     );
   }
-  // Wallet may hand back inputs already finalized.
+  // Unsigned bytes exclude input amounts, even when the wallet has already finalized the inputs.
   for (let index = 0; index < signed.inputsLength; index++) {
     const input = signed.getInput(index);
+    if (getPrevOut(input).amount !== getPrevOut(shown.getInput(index)).amount)
+      throw new Error("The wallet changed a Bitcoin input amount. Nothing was sent.");
     if (!input.finalScriptWitness && !input.finalScriptSig) signed.finalizeIdx(index);
   }
+  // Signatures can be shorter than estimated.
+  checkDepositFee(shown.fee, signed.vsize);
   return { rawTx: hex.encode(signed.extract()), txId: signed.id };
 }

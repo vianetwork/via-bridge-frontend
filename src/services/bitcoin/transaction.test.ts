@@ -6,6 +6,10 @@ import { BroadcastOutcomeUnknownError, broadcastTransaction, depositFeeRate } fr
 import { buildDepositTransaction, finalizeSignedDeposit } from "./transaction";
 import { BitcoinNetwork } from "./types";
 
+vi.mock("@/services/endpoints", () => ({
+  BTC_API: { testnet4: ["https://first.invalid", "https://second.invalid"], regtest: [] },
+}));
+
 const post = vi.hoisted(() => vi.fn());
 vi.mock("axios", async (importOriginal) => {
   const actual = await importOriginal<typeof import("axios")>();
@@ -64,20 +68,22 @@ function walletSigns(psbtBase64: string): string {
 
 describe("depositFeeRate", () => {
   it("rounds up and never goes below 1 sat/vB", () => {
-    expect(depositFeeRate(2, 5)).toBe(2n);
-    expect(depositFeeRate(2.1, 5)).toBe(3n);
-    expect(depositFeeRate(0.3, 5)).toBe(1n);
-    expect(depositFeeRate(0, 5)).toBe(1n);
+    expect(depositFeeRate(2)).toBe(2n);
+    expect(depositFeeRate(2.1)).toBe(3n);
+    expect(depositFeeRate(0.3)).toBe(1n);
+    expect(depositFeeRate(0)).toBe(1n);
   });
 
   it("refuses a rate above the limit instead of paying the limit", () => {
-    expect(() => depositFeeRate(5.1, 5)).toThrow("above this bridge's limit of 5 sat/vB");
+    expect(depositFeeRate(5.1)).toBe(6n);
+    expect(depositFeeRate(10_000)).toBe(10_000n);
+    expect(() => depositFeeRate(10_000.1)).toThrow("10,000 sat/vB");
   });
 
   it.each([undefined, null, "2", Number.NaN, Number.POSITIVE_INFINITY, -1])(
     "refuses %j as a rate",
     (rate) => {
-      expect(() => depositFeeRate(rate, 5)).toThrow("Could not read the Bitcoin network fee");
+      expect(() => depositFeeRate(rate)).toThrow("Could not read the Bitcoin network fee");
     },
   );
 });
@@ -147,6 +153,35 @@ describe("buildDepositTransaction", () => {
 });
 
 describe("finalizeSignedDeposit", () => {
+  it("includes change left to miners and accepts exactly 10,000 sat/vB", () => {
+    const atLimit = (...values: number[]) =>
+      build({ feeRate: 10_000n, utxos: values.map((value, i) => ({ ...UTXOS[i], value })) });
+    const deposit = atLimit(1_540_000);
+    expect(deposit.fee).toBe(1_530_000n);
+    expect(finalizeSignedDeposit(deposit.tx, walletSigns(deposit.psbtBase64))).toHaveProperty(
+      "txId",
+    );
+    expect(() => atLimit(1_540_001)).toThrow("10,000 sat/vB");
+    expect(atLimit(1_540_001, 1_540_000).fee).toBe(1_530_000n);
+    // Adding the second input would meet the rate limit but increase the total fee.
+    expect(() => atLimit(1_540_001, 1_200_000)).toThrow("10,000 sat/vB");
+  });
+
+  it("checks the finalized size when shorter signatures reduce 221 estimated vB to 220", () => {
+    const utxos = UTXOS.map((coin) => ({ ...coin, vout: coin.vout + 4, value: 1_110_000 }));
+    const shown = build({ feeRate: 10_000n, utxos });
+    expect(shown.fee).toBe(2_210_000n);
+    expect(() => finalizeSignedDeposit(shown.tx, walletSigns(shown.psbtBase64))).toThrow(
+      "10,000 sat/vB",
+    );
+  });
+
+  it("rejects changed input amounts even when the total fee is unchanged", () => {
+    const utxos = UTXOS.map((coin, i) => ({ ...coin, value: coin.value + (i ? -500 : 500) }));
+    const signed = walletSigns(build({ utxos }).psbtBase64);
+    expect(() => finalizeSignedDeposit(build().tx, signed)).toThrow("input amount");
+  });
+
   it("gives the transaction id of the bytes it returns", () => {
     const deposit = build();
     const { rawTx, txId } = finalizeSignedDeposit(deposit.tx, walletSigns(deposit.psbtBase64));
@@ -182,7 +217,7 @@ describe("broadcastTransaction", () => {
       data,
     } as AxiosResponse);
   const send = () =>
-    broadcastTransaction({ rawTx: "00", txId: "ab".repeat(32), network: BitcoinNetwork.REGTEST });
+    broadcastTransaction({ rawTx: "00", txId: "ab".repeat(32), network: BitcoinNetwork.TESTNET });
 
   beforeEach(() => post.mockReset());
 

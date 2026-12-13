@@ -2,7 +2,7 @@
 
 import { AlertTriangle, Wallet, Copy, CheckCircle2 } from "lucide-react";
 import { useState, type ChangeEvent } from "react";
-import { useConnectDialog } from "@/components/wallets/connect-dialog";
+import { connectXverse, useConnectDialog } from "@/components/wallets/connect-dialog";
 import { useRecipientWallet, type Mode } from "@/hooks/use-recipient-wallet";
 import { maskAddress } from "@/utils/mask-address";
 
@@ -54,18 +54,19 @@ export default function AddressFieldWithWallet({
     } catch {}
   };
 
-  const handleConnectWallet = wallet.connect ?? (() => openConnect(true));
+  const handleConnectWallet = () =>
+    wallet.connect ? connectXverse(wallet.connect) : openConnect(true);
 
   return (
-    <div className={className ? `mb-8 ${className}` : "mb-8"}>
+    <div className={className ? `mb-8 ${className}` : "mb-4 sm:mb-8"}>
       {/* Header: Field label and source pill */}
-      <div className="flex items-center justify-between mb-4">
-        <label className="text-sm font-semibold text-slate-900 uppercase tracking-wide">
+      <div className="flex items-center justify-between mb-2 sm:mb-4">
+        <label className="text-sm font-semibold text-slate-900 sm:uppercase tracking-wide">
           {computedLabel}
         </label>
         {(usingWallet || usingManual) && (
           <div
-            className={`text-[10px] font-semibold px-3 py-1 rounded-full border shadow-xs ${usingManual ? "border-slate-300 text-slate-700 bg-white" : "border-blue-200 text-blue-700 bg-blue-50"}`}
+            className={`hidden sm:block text-[10px] font-semibold px-3 py-1 rounded-full border shadow-xs ${usingManual ? "border-slate-300 text-slate-700 bg-white" : "border-blue-200 text-blue-700 bg-blue-50"}`}
           >
             {usingManual ? "Source: Manual" : "Source: Wallet"}
           </div>
@@ -107,10 +108,10 @@ export default function AddressFieldWithWallet({
 
       {/* Connected + correct network + wallet address + not manually overriding -> Show 'using wallet' summary */}
       {connected && correctNetwork && walletAddress && !showManual && (
-        <div className="bg-linear-to-br from-blue-50 to-indigo-50 border-2 border-blue-200 rounded-xl p-5 shadow-lg mb-4">
+        <div className="bg-linear-to-br from-blue-50 to-indigo-50 border-2 border-blue-200 rounded-xl p-3 sm:p-5 shadow-sm sm:shadow-lg mb-4">
           <div className="flex items-start justify-between gap-4">
-            <div className="flex items-start gap-3 flex-1">
-              <div className="w-10 h-10 bg-blue-500 rounded-xl flex items-center justify-center shrink-0 shadow-md">
+            <div className="flex items-start gap-3 flex-1 min-w-0">
+              <div className="w-10 h-10 bg-blue-500 rounded-xl hidden sm:flex items-center justify-center shrink-0 shadow-md">
                 <Wallet className="w-5 h-5 text-white" strokeWidth={2} />
               </div>
               <div className="flex-1 min-w-0">
@@ -123,7 +124,7 @@ export default function AddressFieldWithWallet({
                   </div>
                   <button
                     type="button"
-                    className="px-4 py-2 text-xs font-semibold rounded-lg border-2 border-blue-300 bg-white text-blue-700 hover:bg-blue-50 shadow-xs whitespace-nowrap flex items-center gap-1.5 ml-3"
+                    className="px-2 sm:px-4 py-2 text-xs font-semibold rounded-lg border-2 border-blue-300 bg-white text-blue-700 hover:bg-blue-50 shadow-xs whitespace-nowrap flex items-center gap-1.5 ml-3"
                     onClick={handleCopyAddress}
                     aria-label="Copy address to clipboard"
                   >
@@ -138,14 +139,14 @@ export default function AddressFieldWithWallet({
                     )}
                   </button>
                 </div>
-                <div className="flex items-center gap-3">
-                  <div className="flex-1 bg-white border border-blue-200 rounded-lg px-3 py-2 font-mono text-sm text-slate-900 shadow-xs">
+                <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                  <div className="flex-1 bg-white border border-blue-200 rounded-lg px-2 sm:px-3 py-2 font-mono text-xs sm:text-sm text-slate-900 shadow-xs">
                     {maskAddress(walletAddress)}
                   </div>
                   {allowManualOverride && (
                     <button
                       type="button"
-                      className="px-4 py-2 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 shadow-xs whitespace-nowrap"
+                      className="px-2 sm:px-4 py-2 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 shadow-xs whitespace-nowrap"
                       onClick={() => onManualChange("")}
                     >
                       Use Different
@@ -160,9 +161,9 @@ export default function AddressFieldWithWallet({
 
       {/* Not connected -> Prompt to connect wallet */}
       {!connected && (
-        <div className="border-2 border-dashed border-blue-400 bg-linear-to-br from-blue-50 to-white rounded-xl p-6 shadow-md mb-4">
+        <div className="border-2 border-dashed border-blue-400 bg-linear-to-br from-blue-50 to-white rounded-xl p-3 sm:p-6 shadow-sm sm:shadow-md mb-4">
           <div className="flex items-start gap-4">
-            <div className="w-12 h-12 bg-blue-500 rounded-xl flex items-center justify-center shrink-0 shadow-lg">
+            <div className="w-12 h-12 bg-blue-500 rounded-xl hidden sm:flex items-center justify-center shrink-0 shadow-lg">
               <Wallet className="w-6 h-6 text-white" strokeWidth={2} />
             </div>
             <div className="flex-1">
@@ -172,10 +173,10 @@ export default function AddressFieldWithWallet({
               <div className="text-sm text-slate-600 mb-4">
                 Your recipient address will be automatically filled in for maximum safety
               </div>
-              <div className="flex gap-3">
+              <div className="flex flex-wrap gap-2 sm:gap-3">
                 <button
                   type="button"
-                  className="bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-5 py-2.5 text-sm font-semibold shadow-md hover:shadow-lg transition-all"
+                  className="bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-3 sm:px-5 py-2.5 text-sm font-semibold shadow-md hover:shadow-lg transition-all"
                   onClick={handleConnectWallet}
                 >
                   {isEvm ? "Connect Wallet" : "Connect Xverse"}
@@ -183,7 +184,7 @@ export default function AddressFieldWithWallet({
                 {allowManualOverride && (
                   <button
                     type="button"
-                    className="text-slate-700 bg-white border-2 border-slate-300 rounded-lg px-5 py-2.5 text-sm font-medium hover:bg-slate-50 shadow-xs"
+                    className="text-slate-700 bg-white border-2 border-slate-300 rounded-lg px-3 sm:px-5 py-2.5 text-sm font-medium hover:bg-slate-50 shadow-xs"
                     onClick={() => onManualChange("")}
                   >
                     Enter Manually Instead
@@ -199,7 +200,7 @@ export default function AddressFieldWithWallet({
       {showManual && (
         <div className="space-y-4">
           {/* While connected, allow switching back to the wallet address */}
-          {connected && (
+          {walletAddress && (
             <div className="bg-slate-50 border border-slate-300 rounded-lg p-4 shadow-xs">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">

@@ -1,5 +1,5 @@
 import axios from "axios";
-import { BTC_API } from "@/services/endpoints";
+import { endpoints } from "./esplora";
 import type { BitcoinNetwork, UTXO } from "./types";
 
 /** Spendable coins of address, from first endpoint that answers. */
@@ -8,7 +8,7 @@ export async function getUTXOs(
   network: BitcoinNetwork,
   signal?: AbortSignal,
 ): Promise<UTXO[]> {
-  for (const api of new Set([BTC_API.primary[network], BTC_API.fallback[network]])) {
+  for (const api of endpoints(network)) {
     try {
       const response = await axios.get<UTXO[]>(`${api}/address/${address}/utxo`, {
         timeout: 30_000,

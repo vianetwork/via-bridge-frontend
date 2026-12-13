@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { useClaim, type ClaimableWithdrawal, type useClaimStatuses } from "@/hooks/use-claim";
 import { EthereumSepolia } from "@/lib/networks";
-import { TOKENS } from "@/services/bridge/tokens";
+import { USDC_DECIMALS } from "@/services/ethereum/config";
 import type { ClaimStatus } from "@/services/ethereum/claim-status";
 import { maskAddress } from "@/utils/mask-address";
 import { errorMessage, isCancelled } from "@/utils/errors";
@@ -36,10 +36,10 @@ const WAITING_TEXT: Partial<Record<ClaimStatus, string>> = {
   unknown: "Status unavailable, checking again",
 };
 
-/** Claimed rows say where that comes from: claim seen in this visit, or vault's record, not yet confirmed as payout proof. */
+/** Only the Vault’s event proves a Claim. Its flag alone prevents a second Claim. */
 const claimedText = (proven: boolean) => (proven ? "Claimed" : "Vault reports claimed");
 
-/** USDC withdrawals, each with its status and, when vault will pay, its Claim button. */
+/** USDC Withdrawals with their status and available Claims. */
 export function ClaimSection({ isOpen, onOpenChange, claims, isUnavailable }: ClaimSectionProps) {
   const { address, chainId } = useConnection();
   const { mutate: switchChain, isPending: isSwitching } = useSwitchNetwork();
@@ -53,7 +53,7 @@ export function ClaimSection({ isOpen, onOpenChange, claims, isUnavailable }: Cl
 
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[600px] max-h-[80vh] overflow-y-auto">
+      <DialogContent className="grid-cols-1 sm:max-w-[600px] max-h-[80dvh] overflow-y-auto max-sm:p-4">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Clock className="h-5 w-5" />
@@ -66,12 +66,13 @@ export function ClaimSection({ isOpen, onOpenChange, claims, isUnavailable }: Cl
             )}
           </DialogTitle>
           <DialogDescription>
-            A withdrawal is paid out on {EthereumSepolia.name} when you claim it.
+            Claim on {EthereumSepolia.name}. The Vault converts your shares to USDC. The amount can
+            round down to zero.
           </DialogDescription>
         </DialogHeader>
 
         {!canClaim && (
-          <div className="flex items-center gap-3 p-4 bg-amber-50 border border-amber-200 rounded-lg">
+          <div className="flex flex-wrap items-center gap-3 p-4 bg-amber-50 border border-amber-200 rounded-lg">
             <AlertCircle className="h-5 w-5 text-amber-600 shrink-0" />
             <p className="flex-1 text-sm text-amber-900">
               Connect to {EthereumSepolia.name} to claim.
@@ -125,16 +126,15 @@ function WithdrawalRow({
   canClaim: boolean;
 }) {
   const { claim, error } = useClaim(withdrawal);
-  const decimals = TOKENS[withdrawal.symbol]?.decimals ?? 6;
   const failure = error && !isCancelled(error) ? errorMessage(error) : null;
 
   return (
     <div className="p-4 border rounded-lg bg-muted/50">
-      <div className="flex items-center justify-between gap-4">
+      <div role="group" className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-2">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="font-medium text-base">
-              {formatUnits(withdrawal.shares, decimals)} {withdrawal.symbol}
+              {formatUnits(withdrawal.shares, USDC_DECIMALS)} {withdrawal.symbol} shares
             </span>
             {status === "claimable" && (
               <Badge variant="outline" className="text-xs">
@@ -142,7 +142,7 @@ function WithdrawalRow({
               </Badge>
             )}
           </div>
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             {withdrawal.viaExplorerUrl && (
               <a
                 href={withdrawal.viaExplorerUrl}

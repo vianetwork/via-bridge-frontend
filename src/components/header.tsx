@@ -2,9 +2,9 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertCircle, ChevronDown, Droplet, LogOut, Menu } from "lucide-react";
-import { useConnection, useDisconnect } from "wagmi";
+import { useConfig, useConnection, useDisconnect } from "wagmi";
 import { useSwitchNetwork } from "@/hooks/use-switch-network";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,7 +15,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useConnectDialog } from "@/components/wallets/connect-dialog";
+import { connectXverse, useConnectDialog } from "@/components/wallets/connect-dialog";
 import { useBitcoinWallet } from "@/hooks/use-bitcoin-wallet";
 import { env } from "@/lib/env";
 import { EthereumSepolia, ViaTestnet } from "@/lib/networks";
@@ -35,6 +35,7 @@ export default function Header() {
   const { mutate: switchChain } = useSwitchNetwork();
   const bitcoin = useBitcoinWallet();
   const [bridgeMenuOpen, setBridgeMenuOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Each menu exists on one side of `md` breakpoint only: crossing it closes both.
@@ -51,13 +52,13 @@ export default function Header() {
   }, []);
 
   const evmLabel = (evm.chainId && EVM_LABELS[evm.chainId]) || "EVM";
-  const evmOnKnownChain = evm.chainId !== undefined && evm.chainId in EVM_LABELS;
+  const evmOnKnownChain = useConfig().chains.some((chain) => chain.id === evm.chainId);
   const bitcoinText = bitcoin.account && `BTC: ${maskAddress(bitcoin.account.address)}`;
   const evmText = evm.address && `${evmLabel}: ${maskAddress(evm.address)}`;
 
   return (
     <header className="w-full border-b border-slate-200 bg-white px-1 py-3 md:px-6 md:py-4">
-      <div className="container mx-auto flex items-center justify-between">
+      <div className="container mx-auto max-md:px-3 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Link href="/" className="flex items-center gap-2">
             <Image
@@ -99,7 +100,7 @@ export default function Header() {
           {enableFaucet && (
             <Link
               href="/faucet"
-              className="text flex items-center gap-1 rounded-md border-2 border-blue-600 px-2 py-1 font-medium text-slate-600 transition-colors hover:text-slate-900"
+              className="text hidden md:flex items-center gap-1 rounded-md border-2 border-blue-600 px-2 py-1 font-medium text-slate-600 transition-colors hover:text-slate-900"
             >
               <Droplet className="h-4 w-4 text-blue-400" />
               VIA Testnet Faucet
@@ -123,7 +124,7 @@ export default function Header() {
                 variant="outline"
                 size="sm"
                 disabled={bitcoin.connect.isPending}
-                onClick={() => bitcoin.connect.mutate()}
+                onClick={() => connectXverse(bitcoin.connect.mutate)}
               >
                 {bitcoin.connect.isPending ? "Connecting..." : "Connect Xverse"}
               </Button>
@@ -148,7 +149,7 @@ export default function Header() {
           <div className="md:hidden">
             <DropdownMenu open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm" className="flex h-8 items-center gap-1.5">
+                <Button ref={menuButton} variant="outline" size="sm" className="gap-1.5">
                   <Menu className="h-3.5 w-3.5" />
                   <span>Menu</span>
                 </Button>
@@ -194,7 +195,7 @@ export default function Header() {
                 ) : (
                   <DropdownMenuItem
                     disabled={bitcoin.connect.isPending}
-                    onClick={() => bitcoin.connect.mutate()}
+                    onClick={() => connectXverse(bitcoin.connect.mutate, menuButton.current)}
                   >
                     {bitcoin.connect.isPending ? "Connecting..." : "Connect Xverse"}
                   </DropdownMenuItem>
@@ -225,7 +226,7 @@ export default function Header() {
                     )}
                   </>
                 ) : (
-                  <DropdownMenuItem onClick={() => openConnect(true)}>
+                  <DropdownMenuItem onClick={() => openConnect(true, menuButton.current)}>
                     Connect EVM Wallet
                   </DropdownMenuItem>
                 )}

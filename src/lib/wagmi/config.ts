@@ -1,5 +1,6 @@
 import { createConfig, fallback, http, type Config } from "wagmi";
 import { walletConnect } from "wagmi/connectors";
+import { chainsFor } from "@/lib/networks";
 import { NETWORK } from "@/services/config";
 import { env } from "@/lib/env";
 
@@ -20,20 +21,22 @@ const usedWalletConnect = () => {
   }
 };
 
+const chains = chainsFor(NETWORK);
+
 /**
  * Browser wallets are found by wagmi through EIP-6963.
  * `ssr` keeps first render equal to exported HTML: browser wallet connections are restored after mount.
  */
 export const wagmiConfig: Config = createConfig({
   // Wallet is told about this build's Via chain: on regtest it must not add public node under same chain id.
-  chains: [NETWORK.via.chain, NETWORK.ethereum.chain],
+  chains,
   ssr: true,
-  transports: {
-    [NETWORK.via.chain.id]: http(VIA_RPC_URL),
-    [NETWORK.ethereum.chain.id]: fallback(
-      NETWORK.ethereum.chain.rpcUrls.default.http.map((url) => http(url)),
-    ),
-  },
+  transports: Object.fromEntries(
+    chains.map((chain) => {
+      const urls = chain.rpcUrls.default.http;
+      return [chain.id, urls.length === 1 ? http(urls[0]) : fallback(urls.map((url) => http(url)))];
+    }),
+  ),
   connectors: usedWalletConnect() ? [walletConnectConnector()] : [],
 });
 

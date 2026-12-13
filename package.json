@@ -11,7 +11,8 @@
     "dev:no-turbo": "next dev --webpack",
     "build": "next build && node scripts/postbuild.mjs",
     "build:deploy": "next build && node scripts/postbuild.mjs && node scripts/check-hosts.mjs",
-    "build:smoke": "export NEXT_PUBLIC_NETWORK=testnet4 NEXT_PUBLIC_API_URL=https://api.example.invalid NEXT_PUBLIC_WALLETCONNECT_ID=placeholder; next build && node scripts/postbuild.mjs out-smoke",
+    "e2e": "npm run build:smoke && playwright test",
+    "build:smoke": "export NEXT_TELEMETRY_DISABLED=1 NEXT_FONT_GOOGLE_MOCKED_RESPONSES=$PWD/e2e/fonts.json NEXT_PUBLIC_NETWORK=testnet4 NEXT_PUBLIC_API_URL=https://api.example.invalid NEXT_PUBLIC_FEE_ESTIMATION_URL=https://api.example.invalid/fee-estimation NEXT_PUBLIC_SEPOLIA_RPC_URL=https://sepolia.example.invalid NEXT_PUBLIC_ENABLE_FAUCET=false NEXT_PUBLIC_WALLETCONNECT_ID=placeholder; next build && node scripts/postbuild.mjs out-smoke",
     "preview": "wrangler dev",
     "deploy": "wrangler deploy",
     "check:hosts": "node scripts/check-hosts.mjs",
@@ -58,6 +59,7 @@
   },
   "devDependencies": {
     "@next/env": "^16.5.0",
+    "@playwright/test": "1.66.0",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",

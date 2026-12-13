@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import { AxiosError } from "axios";
 import { custom, MethodNotFoundRpcError } from "viem";
 import { createConfig, WagmiProvider } from "wagmi";
@@ -199,6 +199,7 @@ const config = createConfig({
 
 let root: Root | undefined;
 let history: ReturnType<typeof useTransactionHistory>;
+let client: QueryClient;
 
 function Probe({
   source,
@@ -216,12 +217,11 @@ async function load(source: Parameters<typeof useTransactionHistory>[0]) {
   act(() => root?.unmount());
   useTransactionStore.setState({ saved: [], loaded: false });
   root = createRoot(document.body.appendChild(document.createElement("div")));
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   await act(async () =>
     root?.render(
       <WagmiProvider config={config}>
-        <QueryClientProvider
-          client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-        >
+        <QueryClientProvider client={client}>
           <Probe source={source} onRender={(current) => (history = current)} />
         </QueryClientProvider>
       </WagmiProvider>,
@@ -436,6 +436,45 @@ describe("a Claim sent before the page was reloaded", () => {
   });
 });
 
+describe("Bitcoin history in a fresh browser", () => {
+  it.each(["Pending", "offline"])("refreshes only the credit after %s", async (initial) => {
+    if (initial === "offline") backend.mockRejectedValueOnce(httpError(503));
+    else backend.mockResolvedValueOnce(reported(initial));
+    backend.mockResolvedValue(reported("Processed"));
+    await load(ACCOUNTS);
+    await shows(() =>
+      expect(history.isUnavailable ? "offline" : history.transactions[0]?.status).toBe(initial),
+    );
+    const target = { address: SENDER, chainId: VIA };
+    const pending = Promise.withResolvers<number>();
+    const queryFn = vi.fn(async () => 105).mockReturnValueOnce(pending.promise);
+    const balance = new QueryObserver(client, { queryKey: ["balance", target], queryFn });
+    const stop = balance.subscribe(() => {});
+    expect(queryFn).toHaveBeenCalledOnce();
+    const keys = [
+      ["bitcoin-balance", "testnet4", ACCOUNTS.bitcoinAddress],
+      ["balance", { ...target, scopeKey: "inactive" }],
+      ["balance", { address: OTHER, chainId: VIA }],
+      ["balance", { address: SENDER, chainId: SEPOLIA }],
+    ];
+    for (const changed of [true, false]) {
+      keys.forEach((key) => client.setQueryData(key, 1));
+      await act(async () => void (await history.refresh()));
+      if (changed) pending.resolve(100);
+      const stale = keys.filter((key) => client.getQueryState(key)?.isInvalidated);
+      expect(stale).toEqual(changed ? [keys[1]] : []);
+    }
+    stop();
+    expect(queryFn).toHaveBeenCalledTimes(2);
+    expect(balance.getCurrentResult().data).toBe(105);
+  });
+
+  it("makes no request without an account", async () => {
+    await load({ kind: "bitcoin", bitcoinAddress: undefined, viaAddress: undefined });
+    expect(backend).not.toHaveBeenCalled();
+  });
+});
+
 describe("a transfer sent before the page was reloaded", () => {
   beforeEach(() => {
     save({ type: "deposit", hash: HASH, from: "tb1qsender" });
@@ -443,13 +482,14 @@ describe("a transfer sent before the page was reloaded", () => {
   });
 
   it("is listed under its original hash for the account that sent it", async () => {
+    backend.mockRejectedValueOnce(httpError(400));
     await load({ kind: "bitcoin", bitcoinAddress: "tb1qsender", viaAddress: undefined });
     await shows(() =>
       expect(history.transactions.map(({ txHash, status }) => [txHash, status])).toEqual([
         [HASH, "Pending"],
       ]),
     );
-    expect(backend).not.toHaveBeenCalled();
+    expect(history.isUnavailable).toBe(true);
   });
 
   it("is not listed for another Bitcoin account", async () => {

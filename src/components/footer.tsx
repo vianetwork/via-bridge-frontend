@@ -3,13 +3,13 @@ const YEAR = new Date().getFullYear();
 
 export default function Footer() {
   return (
-    <footer className="w-full py-4 px-6 bg-slate-50 border-t border-slate-200 mt-auto">
-      <div className="container mx-auto flex flex-col md:flex-row justify-between items-center text-sm text-slate-500">
+    <footer className="w-full py-4 px-3 sm:px-6 bg-slate-50 border-t border-slate-200 mt-auto">
+      <div className="container mx-auto max-sm:px-0 flex flex-col md:flex-row justify-between items-center text-sm text-slate-500">
         <div className="mb-2 md:mb-0">
           <p>© {YEAR} Via Network. All rights reserved.</p>
         </div>
 
-        <div className="flex items-center gap-6">
+        <div className="flex flex-wrap justify-center items-center gap-4 sm:gap-6">
           <a
             href="https://docs.vianetwork.xyz/"
             target="_blank"

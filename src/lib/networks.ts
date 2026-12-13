@@ -29,7 +29,7 @@ export const EthereumSepolia = defineChain({
   },
 });
 
-// Local Via node of regtest setup. Shares ViaTestnet's chain id: wagmi's CHAINS cannot hold both.
+// Local Via node of regtest setup. Shares ViaTestnet's chain id: wagmi cannot hold both.
 const ViaRegtest = defineChain({
   id: ViaTestnet.id,
   name: "Via Network",
@@ -60,6 +60,7 @@ export const NETWORKS = {
     via: { id: "via:testnet4", type: "evm", displayName: ViaTestnet.name, chain: ViaTestnet },
     ethereum: sepolia,
     bitcoin: {
+      bridgeAddress: "tb1ppsy8j80jtns42rkpdsfcv25qfschqejxmk6datkvu236eekr4fms06wnz0",
       id: "bitcoin:testnet4",
       type: "bitcoin",
       displayName: "Bitcoin Testnet4",
@@ -68,8 +69,9 @@ export const NETWORKS = {
   },
   regtest: {
     via: { id: "via:regtest", type: "evm", displayName: ViaRegtest.name, chain: ViaRegtest },
-    ethereum: sepolia,
+    ethereum: undefined,
     bitcoin: {
+      bridgeAddress: undefined,
       id: "bitcoin:regtest",
       type: "bitcoin",
       displayName: "Bitcoin Regtest",
@@ -78,18 +80,25 @@ export const NETWORKS = {
   },
 } as const satisfies Record<
   "testnet4" | "regtest",
-  Record<"via" | "ethereum" | "bitcoin", Network>
+  { via: Network; ethereum: Network | undefined; bitcoin: Network & { bridgeAddress?: string } }
 >;
 
-// Chains wagmi talks to on every network: wagmi config and CSP both read this list.
-export const CHAINS = [ViaTestnet, EthereumSepolia] as const;
+export function chainsFor(
+  network: (typeof NETWORKS)[keyof typeof NETWORKS],
+): readonly [Chain, ...Chain[]] {
+  return network.ethereum ? [network.via.chain, network.ethereum.chain] : [network.via.chain];
+}
 
 export const evmHash = z.string().refine((value) => isHash(value));
 /** Bitcoin txid as 64 hex characters, either letter case. Byte order is explorer's. */
 export const bitcoinTxid = z.hash("sha256");
 
 /** `undefined` for network without explorer, or hash of another network: never link that leads nowhere. */
-export function transactionExplorerUrl(network: Network, hash: string): string | undefined {
+export function transactionExplorerUrl(
+  network: Network | undefined,
+  hash: string,
+): string | undefined {
+  if (!network) return undefined;
   const base =
     network.type === "evm" ? network.chain.blockExplorers?.default.url : network.explorer;
   const valid = network.type === "evm" ? isHash(hash) : bitcoinTxid.safeParse(hash).success;

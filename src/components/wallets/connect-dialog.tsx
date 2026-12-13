@@ -3,7 +3,9 @@
 import Image from "next/image";
 import { ExternalLink } from "lucide-react";
 import { create } from "zustand";
-import { useConnect, useConnectionEffect, useConnectors } from "wagmi";
+import { isProviderInstalled } from "sats-connect";
+import { XVERSE } from "@/services/bitcoin/xverse";
+import { useConnect, useConnectors } from "wagmi";
 import {
   Dialog,
   DialogContent,
@@ -15,27 +17,35 @@ import { useBitcoinWallet } from "@/hooks/use-bitcoin-wallet";
 import { walletConnectConnector } from "@/lib/wagmi/config";
 import { errorMessage, isCancelled } from "@/utils/errors";
 
-/** Whether one Connect dialog is open. Header, forms and recipient field all open same dialog. */
-export const useConnectDialog = create<{ open: boolean; setOpen: (open: boolean) => void }>(
-  (set) => ({
-    open: false,
-    setOpen: (open) => set({ open }),
-  }),
-);
+export const useConnectDialog = create<{
+  open: boolean;
+  trigger?: Element | null;
+  setOpen: (open: boolean, trigger?: HTMLElement | null) => void;
+}>((set) => ({
+  open: false,
+  setOpen: (open, trigger) =>
+    set(open ? { open, trigger: trigger ?? document.activeElement } : { open }),
+}));
+
+export function connectXverse(connect: () => void, menu?: HTMLElement | null) {
+  if (isProviderInstalled(XVERSE)) connect();
+  else useConnectDialog.getState().setOpen(true, menu);
+}
 
 const ROW =
   "flex w-full items-center gap-4 rounded-lg border border-slate-200 bg-white p-4 text-left transition-colors hover:bg-slate-50 disabled:opacity-60";
 
 /** Lists wallets wagmi found in browser, WalletConnect, and Xverse for Bitcoin. Mounted once, in provider. */
 export function ConnectDialog() {
-  const { open, setOpen } = useConnectDialog();
+  const { open, trigger, setOpen } = useConnectDialog();
   // WalletConnect has separate row below. Configured at startup after earlier use, its connector is reused there.
   const all = useConnectors();
   const connectors = all.filter((connector) => connector.type !== "walletConnect");
   const walletConnect = all.find((connector) => connector.type === "walletConnect");
   const { mutate: connect, isPending, error, reset } = useConnect();
   const bitcoin = useBitcoinWallet();
-  useConnectionEffect({ onConnect: () => setOpen(false) });
+  const installed = open && isProviderInstalled(XVERSE);
+  const connected = { onSuccess: () => setOpen(false) };
 
   const failure = error && !isCancelled(error) ? error : null;
   const onOpenChange = (next: boolean) => {
@@ -45,7 +55,14 @@ export function ConnectDialog() {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-6 sm:max-w-md">
+      <DialogContent
+        className="gap-6 max-h-[80dvh] overflow-y-auto sm:max-w-md"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (trigger instanceof HTMLElement) trigger.focus();
+          useConnectDialog.setState({ trigger: null });
+        }}
+      >
         <DialogHeader>
           <DialogTitle>Connect wallet</DialogTitle>
           <DialogDescription>
@@ -61,7 +78,7 @@ export function ConnectDialog() {
               type="button"
               className={ROW}
               disabled={isPending}
-              onClick={() => connect({ connector })}
+              onClick={() => connect({ connector }, connected)}
             >
               {connector.icon && (
                 <Image
@@ -80,7 +97,9 @@ export function ConnectDialog() {
             type="button"
             className={ROW}
             disabled={isPending}
-            onClick={() => connect({ connector: walletConnect ?? walletConnectConnector() })}
+            onClick={() =>
+              connect({ connector: walletConnect ?? walletConnectConnector() }, connected)
+            }
           >
             <Image
               src="/logos/wallets/walletconnect.svg"
@@ -111,16 +130,27 @@ export function ConnectDialog() {
 
         <section className="space-y-2">
           <h3 className="text-xs font-semibold tracking-wide text-slate-600">BITCOIN</h3>
-          {bitcoin.account ? (
-            <p className="text-sm text-slate-700">Xverse is connected.</p>
-          ) : (
+          {bitcoin.account && <p className="text-sm text-slate-700">Xverse is connected.</p>}
+          {!bitcoin.account && !installed && (
+            <a
+              className={ROW}
+              href="https://www.xverse.app/download"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Install Xverse <ExternalLink className="size-4" />
+            </a>
+          )}
+          {!bitcoin.account && (
             <button
               type="button"
               className={ROW}
               disabled={bitcoin.connect.isPending}
-              onClick={() => bitcoin.connect.mutate(undefined, { onSuccess: () => setOpen(false) })}
+              onClick={() => bitcoin.connect.mutate(undefined, connected)}
             >
-              <span className="font-semibold text-slate-900">Xverse</span>
+              <span className="font-semibold text-slate-900">
+                {installed ? "Xverse" : "Check for Xverse"}
+              </span>
             </button>
           )}
         </section>

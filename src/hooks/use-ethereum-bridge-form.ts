@@ -1,22 +1,22 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { erc20Abi, formatUnits, getAddress, type Address } from "viem";
-import { useConfig, useConnection, useReadContract } from "wagmi";
+import { useConfig, useReadContract } from "wagmi";
 import { useSwitchNetwork } from "@/hooks/use-switch-network";
-import { useRecipientWallet } from "@/hooks/use-recipient-wallet";
+import { useConnectedEvm } from "@/hooks/use-recipient-wallet";
 import type { Direction, TransferReview, TransferSummary } from "@/services/bridge/types";
 import { useTransfer } from "@/hooks/use-transfer";
 import { depositRefusal, formatDown, useVaultQuote, type Read } from "@/hooks/use-vault-quote";
 import { EthereumSepolia, ViaTestnet } from "@/lib/networks";
 import { createSendAttempt, type ReviewedWallet } from "@/lib/wallet/send-attempt";
-import { GetCurrentRoute } from "@/services/bridge/routes";
+import { routeFor } from "@/services/bridge/routes";
 import {
   trackSentTransfer,
   unconfirmedLink,
   type SentTransfer,
 } from "@/services/bridge/sent-transfer";
-import type { BridgeRoute, TokenInfo } from "@/services/bridge/types";
+import type { BridgeRoute } from "@/services/bridge/types";
 import { getAssetAddress, SUPPORTED_ASSETS, type SupportedAsset } from "@/services/ethereum/config";
 import { executeEthereumDeposit, executeEthereumWithdrawal } from "@/services/ethereum/execute";
 import { savedRowsOf } from "@/store/transaction-store";
@@ -66,22 +66,19 @@ const NOTE = {
 
 export function useEthereumBridgeForm() {
   const [mode, setMode] = useState<Direction>("deposit");
-  const defaultAsset = SUPPORTED_ASSETS.find((asset) => asset.active) ?? SUPPORTED_ASSETS[0];
-  const [selectedAssetSymbol, setSelectedAssetSymbol] = useState(defaultAsset.symbol);
+  const selectedAsset = SUPPORTED_ASSETS.find((asset) => asset.active) ?? SUPPORTED_ASSETS[0];
   const [isYieldEnabled, setIsYieldEnabled] = useState(true);
   const [draft, setDraft] = useState("");
   const [manualRecipient, setManualRecipient] = useState<string | null>(null);
   const [isClaimModalOpen, setClaimModalOpen] = useState(false);
 
   const config = useConfig();
-  const evm = useConnection();
+  const evm = useConnectedEvm();
   const { mutate: switchChain, isPending: isSwitchingNetwork } = useSwitchNetwork();
 
   const isDeposit = mode === "deposit";
-  const route = useMemo(() => GetCurrentRoute(mode, "ethereum"), [mode]);
+  const route = routeFor("ethereum", mode);
   const sourceChainId = isDeposit ? EthereumSepolia.id : ViaTestnet.id;
-  const selectedAsset =
-    SUPPORTED_ASSETS.find((asset) => asset.symbol === selectedAssetSymbol) ?? defaultAsset;
   const shareSymbol = selectedAsset.l2ValueSymbol || `v${selectedAsset.symbol}`;
 
   // Deposit spends token on Ethereum. Withdrawal spends Via vault's shares, which Via vault itself holds as token.
@@ -93,20 +90,23 @@ export function useEthereumBridgeForm() {
       ? getAddress(getAssetAddress(selectedAsset))
       : vaultOf(selectedAsset.vaultAddresses.via, isYieldEnabled),
   } as const;
-  const decimalsRead = useReadContract({ ...spent, functionName: "decimals" });
+  const decimalsRead = useReadContract({
+    ...spent,
+    functionName: "decimals",
+    query: { staleTime: 300_000 },
+  });
   const balanceRead = useReadContract({
     ...spent,
     functionName: "balanceOf",
-    args: evm.address && [evm.address],
-    query: { enabled: evm.address !== undefined },
+    args: evm && [evm.address],
+    query: { enabled: !!evm },
   });
   const decimals = decimalsRead.data;
-  const balanceUnits = evm.address ? balanceRead.data : undefined;
+  const balanceUnits = evm ? balanceRead.data : undefined;
 
   const parsed = parseAmountDraft(draft, decimals ?? selectedAsset.decimals);
   const units = parsed.status === "valid" && decimals !== undefined ? parsed.units : undefined;
-  const recipientWallet = useRecipientWallet(isDeposit ? "via" : "ethereum");
-  const recipient = manualRecipient ?? recipientWallet.address ?? "";
+  const recipient = manualRecipient ?? evm?.address ?? "";
   const amountUnit = isYieldEnabled && !isDeposit ? shareSymbol : selectedAsset.symbol;
   const receiveUnit = isYieldEnabled && isDeposit ? shareSymbol : selectedAsset.symbol;
 
@@ -119,8 +119,8 @@ export function useEthereumBridgeForm() {
   const { estimate, receiveDecimals } = quote;
 
   const source = {
-    isConnected: evm.address !== undefined,
-    isCorrectNetwork: evm.chainId === sourceChainId,
+    isConnected: !!evm,
+    isCorrectNetwork: evm?.chainId === sourceChainId,
   };
 
   const transfer = useTransfer(
@@ -192,6 +192,7 @@ export function useEthereumBridgeForm() {
   };
 
   const validationMessage = (() => {
+    if (!selectedAsset.active) return "This asset is closed to new transfers";
     if (!source.isConnected) return "Connect your EVM wallet";
     if (!source.isCorrectNetwork) return `Switch to ${route.fromNetwork.displayName}`;
     if (!recipient.trim()) return "Connect wallet or enter address manually";
@@ -229,20 +230,12 @@ export function useEthereumBridgeForm() {
       if (!transfer.isPending) set(value);
     };
 
-  const tokenOf = (symbol: string): TokenInfo => ({
-    symbol,
-    name: symbol,
-    decimals: selectedAsset.decimals,
-    icon: selectedAsset.icon,
-  });
-
   return {
     mode,
     setMode: changeMode,
     toggleMode: () => changeMode(isDeposit ? "withdraw" : "deposit"),
-    selectedAssetSymbol,
-    setSelectedAssetSymbol: whenIdle(setSelectedAssetSymbol),
     selectedAsset,
+    address: evm?.address,
     isYieldEnabled,
     setIsYieldEnabled: whenIdle(setIsYieldEnabled),
     draft,
@@ -278,7 +271,7 @@ export function useEthereumBridgeForm() {
     switchToSourceNetwork: () => switchChain({ chainId: sourceChainId }),
     /** Vault card figures. Yield is not measured yet, so none is shown as the vault's. */
     vault: {
-      apy: isYieldEnabled ? "Vault yield unavailable" : "None",
+      apy: isYieldEnabled ? "Unavailable" : "None",
       tvl: textOf(
         quote.tvl,
         (assets) => usd.format(Number(formatUnits(assets, selectedAsset.decimals))),
@@ -294,21 +287,12 @@ export function useEthereumBridgeForm() {
     validationMessage,
     canSubmit,
     submit: () => {
-      if (
-        !canSubmit ||
-        units === undefined ||
-        decimals === undefined ||
-        !evm.address ||
-        !evm.connector
-      )
-        return;
+      if (!canSubmit || units === undefined || decimals === undefined || !evm) return;
       const wallet = { address: evm.address, connectorUid: evm.connector.uid };
       const review = {
         ...summary,
         fromNetwork: route.fromNetwork,
         toNetwork: route.toNetwork,
-        fromToken: tokenOf(amountUnit),
-        toToken: tokenOf(receiveUnit),
         recipient,
       };
       transfer.submit({
