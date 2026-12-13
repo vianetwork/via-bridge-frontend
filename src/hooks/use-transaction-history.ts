@@ -338,7 +338,7 @@ export function useTransactionHistory(source: HistorySource) {
           for (const key of creditedBalances(source, next.transactions, previous?.transactions)) {
             if (!key) continue;
             // Invalidation alone reuses a pending first read that may predate the credit.
-            await client.cancelQueries({ queryKey: key, type: "active" });
+            await client.cancelQueries({ queryKey: key });
             void client.invalidateQueries({ queryKey: key });
           }
           return next;

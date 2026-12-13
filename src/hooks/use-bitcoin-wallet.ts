@@ -77,7 +77,7 @@ export function useBitcoinWallet() {
   // Failed re-read leaves account unknown: older answer is not shown as current.
   const current = account.isError ? null : (account.data ?? null);
   const network = current?.network;
-  // Xverse has reported Testnet4 as Signet.
+  // Before removing this fallback, verify that Xverse no longer reports Testnet4 as Signet.
   const isCorrectNetwork =
     network === EXPECTED_NETWORK[BRIDGE_CONFIG.defaultNetwork] ||
     (network === BitcoinNetworkType.Signet &&

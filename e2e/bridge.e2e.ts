@@ -63,8 +63,15 @@ test("the Worker sanitizes both CSP formats", async ({ request, baseURL }) => {
 const json = (body: object) => (route: Route) => route.fulfill({ json: body });
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 
+const isMobile = (width = 1280) => width < 768;
+async function openWallet(page: Page, name: string) {
+  if (!isMobile(page.viewportSize()?.width)) return button(page, name).press("Enter");
+  await button(page, "Menu").click();
+  await page.getByRole("menuitem", { name }).press("Enter");
+}
+
 for (const width of [1280, 390, 568]) {
-  const menu = width === 1280 ? "Bridge" : "Menu";
+  const menu = isMobile(width) ? "Menu" : "Bridge";
   test(`navigate and find wallets at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 568 ? 280 : 900 });
     await page.goto("/");
@@ -72,10 +79,7 @@ for (const width of [1280, 390, 568]) {
     await expect(page.getByRole("menuitem", { name: "Bitcoin Bridge" })).toBeVisible();
     await page.getByRole("menuitem", { name: "Ethereum Bridge" }).click();
     await expect(page).toHaveURL(/ethereum-bridge$/);
-    if (menu === "Menu") {
-      await button(page, menu).click();
-      await page.getByRole("menuitem", { name: "Connect Xverse" }).press("Enter");
-    } else await button(page, "Connect Xverse").press("Enter");
+    await openWallet(page, "Connect Xverse");
     await expect(page.getByRole("link", { name: "Find one" })).toHaveAttribute(
       "href",
       "https://ethereum.org/en/wallets/",
@@ -160,12 +164,13 @@ const replies: Record<string, unknown> = {
   },
 };
 
+const mined = { blockNumber: "0x10", logs: [], status: "0x1" };
 function rpc({ method, params }: Rpc, chain: number) {
   if (method === "eth_chainId") return viem.toHex(chain);
   if (method === "eth_call") return contractRead((params[0] as Tx).data);
   if (method === "eth_getTransactionReceipt") {
     const logs = params[0] === claim.provenance.transactionHash ? claim.logs : [];
-    return { status: "0x1", transactionHash: params[0], blockNumber: "0x10", logs };
+    return { ...mined, transactionHash: params[0], logs };
   }
   if (!Object.hasOwn(replies, method)) throw Error(method);
   return replies[method];
@@ -203,15 +208,10 @@ async function connect(page: Page, chain: number, bridge: "bitcoin" | "ethereum"
       rdns: "org.example.wallet",
       icon: "data:image/svg+xml,<svg/>",
     };
-    const provider = {
-      request: Reflect.get(window, "walletRequest"),
-      on() {},
-      removeListener() {},
-    };
+    const request = Reflect.get(window, "walletRequest");
+    const detail = { info, provider: { request, on() {}, removeListener() {} } };
     window.addEventListener("eip6963:requestProvider", () =>
-      window.dispatchEvent(
-        new CustomEvent("eip6963:announceProvider", { detail: { info, provider } }),
-      ),
+      window.dispatchEvent(new CustomEvent("eip6963:announceProvider", { detail })),
     );
   });
   await page.route(/^https:/, async (route) => {
@@ -228,7 +228,7 @@ async function connect(page: Page, chain: number, bridge: "bitcoin" | "ethereum"
     return route.fulfill({ json: Array.isArray(calls) ? calls.map(reply) : reply(calls) });
   });
   await page.goto(`/${bridge}-bridge`);
-  await button(page, "Connect EVM Wallet").click();
+  await openWallet(page, "Connect EVM Wallet");
   await button(page, "Test wallet").click();
   await expect(page.getByRole("dialog")).toBeHidden();
   return { transactions, signatures };
@@ -377,80 +377,82 @@ async function holdReceipt(page: Page) {
     const { method, params, id } = route.request().postDataJSON();
     if (method !== "eth_getTransactionReceipt") return route.fallback();
     requested.resolve();
-    const result = {
-      status: await status.promise,
-      transactionHash: params[0],
-      blockNumber: "0x10",
-      logs: [],
-    };
+    const result = { ...mined, transactionHash: params[0], status: await status.promise };
     return route.fulfill({ json: { jsonrpc: "2.0", id, result } });
   });
   return { requested: requested.promise, respond: status.resolve };
 }
 
-for (const status of ["0x0", "0x1"]) {
-  test(`USDC deposit waits for approval (receipt ${status})`, async ({ page }) => {
-    const { transactions } = await connect(page, sepolia, "ethereum");
-    const approval = await holdReceipt(page);
-    const vault = "0x15Cc81D136277b5D38f75151dD5D0DB0571526Fc";
-    const token = "0x94a9d9ac8a22534e3faca9f4e7f2e2cf85d5e4c8";
-    await page.getByLabel("Transfer Amount").fill("1.25");
-    await expect(page.getByText(/0\.625 vUSDC/)).toBeVisible();
-    await button(page, "Initiate Deposit").click();
-    try {
-      await approval.requested;
-      await expect(page.getByRole("heading", { name: "Confirming the allowance" })).toBeVisible();
-      expect(transactions).toEqual([[token, "approve", vault, 1_250_000n]]);
-    } finally {
-      approval.respond(status);
+for (const width of [1280, 390]) {
+  test.describe(`USDC at ${width}px`, () => {
+    test.use({ viewport: { width, height: 844 } });
+
+    for (const status of ["0x0", "0x1"]) {
+      test(`deposit waits for approval (receipt ${status})`, async ({ page }) => {
+        const { transactions } = await connect(page, sepolia, "ethereum");
+        const approval = await holdReceipt(page);
+        const vault = "0x15Cc81D136277b5D38f75151dD5D0DB0571526Fc";
+        const token = "0x94a9d9ac8a22534e3faca9f4e7f2e2cf85d5e4c8";
+        await page.getByLabel("Transfer Amount").fill("1.25");
+        await expect(page.getByText(/0\.625 vUSDC/)).toBeVisible();
+        await button(page, "Initiate Deposit").click();
+        try {
+          await approval.requested;
+          const confirming = page.getByRole("heading", { name: "Confirming the allowance" });
+          await expect(confirming).toBeVisible();
+          expect(transactions).toEqual([[token, "approve", vault, 1_250_000n]]);
+        } finally {
+          approval.respond(status);
+        }
+        if (status === "0x0") {
+          await expect(page.getByText(/failed on the network/).first()).toBeVisible();
+          expect(transactions).toHaveLength(1);
+        } else {
+          await expect
+            .poll(() => transactions.slice(1))
+            .toEqual([[vault.toLowerCase(), "depositWithBridge", 1_250_000n, sender]]);
+        }
+      });
     }
-    if (status === "0x0") {
-      await expect(page.getByText(/failed on the network/).first()).toBeVisible();
-      expect(transactions).toHaveLength(1);
-    } else {
-      await expect
-        .poll(() => transactions.slice(1))
-        .toEqual([[vault.toLowerCase(), "depositWithBridge", 1_250_000n, sender]]);
-    }
+
+    test("Via withdraws vUSDC shares to the Ethereum recipient", async ({ page }) => {
+      const { transactions } = await connect(page, via, "ethereum");
+      await button(page, "Withdraw").click();
+      await page.getByLabel("Transfer Amount").fill("1.25");
+      await expect(page.getByText(/2\.5 USDC/)).toBeVisible();
+      await button(page, "Use Different").click();
+      await page.getByRole("textbox", { name: /Recipient Ethereum/ }).fill(receiver);
+      await button(page, "Initiate Withdrawal").click();
+      const vault = "0x327d741e500e11ab69f9d1a496a0ab4f934fa463";
+      await expect.poll(() => transactions).toEqual([[vault, "withdraw", 1_250_000n, receiver]]);
+    });
+
+    test("a successful receipt without a Claim event proves nothing", async ({ page }) => {
+      await connect(page, sepolia, "ethereum");
+      const receipt = await holdReceipt(page);
+      receipt.respond("0x1");
+      await page.getByRole("button", { name: /Withdrawals and claims/ }).click();
+      await button(page, "Claim").click();
+      await expect(page.getByText(/did not record a claim/).first()).toBeVisible();
+      await expect(page.getByText("Claimed", { exact: true })).toHaveCount(0);
+    });
+
+    test("a Vault flag stays distinct from a Claim proven by receipt", async ({ page }) => {
+      const { transactions } = await connect(page, sepolia, "ethereum");
+      const rows = page.getByRole("dialog").getByRole("group");
+      const row = (n: number) => rows.filter({ has: page.locator(`a[href$="${word(n)}"]`) });
+      await page.getByRole("button", { name: /Withdrawals and claims/ }).click();
+      await expect(row(1)).toContainText("Ready to Claim");
+      await expect(row(2)).toContainText("Vault reports claimed");
+      const data = { deposits: [], withdrawals: withdrawals.toReversed() };
+      await page.route("**/user/eth/deposit-withdrawal?*", json({ success: true, data }));
+      await button(page, "Claim").click();
+      await expect(rows.first().and(row(2)).getByRole("link")).toBeVisible();
+      await expect(row(1)).toContainText("Claimed");
+      await expect(row(2)).toContainText("Vault reports claimed");
+      expect(transactions).toEqual([
+        [claim.transaction.to, "claimWithdrawal", 14n, BigInt(shares), receiver],
+      ]);
+    });
   });
 }
-
-test("Via withdraws vUSDC shares to the Ethereum recipient", async ({ page }) => {
-  const { transactions } = await connect(page, via, "ethereum");
-  await button(page, "Withdraw").click();
-  await page.getByLabel("Transfer Amount").fill("1.25");
-  await expect(page.getByText(/2\.5 USDC/)).toBeVisible();
-  await button(page, "Use Different").click();
-  await page.getByRole("textbox", { name: /Recipient Ethereum/ }).fill(receiver);
-  await button(page, "Initiate Withdrawal").click();
-  const vault = "0x327d741e500e11ab69f9d1a496a0ab4f934fa463";
-  await expect.poll(() => transactions).toEqual([[vault, "withdraw", 1_250_000n, receiver]]);
-});
-
-test("a successful receipt without a Claim event proves nothing", async ({ page }) => {
-  await connect(page, sepolia, "ethereum");
-  const receipt = await holdReceipt(page);
-  receipt.respond("0x1");
-  await page.getByRole("button", { name: /Withdrawals and claims/ }).click();
-  await button(page, "Claim").click();
-  await expect(page.getByText(/did not record a claim/).first()).toBeVisible();
-  await expect(page.getByText("Claimed", { exact: true })).toHaveCount(0);
-});
-
-test("a Vault flag and a Claim proven by this visit’s receipt stay distinct", async ({ page }) => {
-  const { transactions } = await connect(page, sepolia, "ethereum");
-  const rows = page.getByRole("dialog").getByRole("group");
-  const row = (n: number) => rows.filter({ has: page.locator(`a[href$="${word(n)}"]`) });
-  await page.getByRole("button", { name: /Withdrawals and claims/ }).click();
-  await expect(row(1)).toContainText("Ready to Claim");
-  await expect(row(2)).toContainText("Vault reports claimed");
-  const data = { deposits: [], withdrawals: withdrawals.toReversed() };
-  await page.route("**/user/eth/deposit-withdrawal?*", json({ success: true, data }));
-  await button(page, "Claim").click();
-  await expect(rows.first().getByRole("link")).toHaveAttribute("href", new RegExp(word(2) + "$"));
-  await expect(row(1)).toContainText("Claimed");
-  await expect(row(2)).toContainText("Vault reports claimed");
-  expect(transactions).toEqual([
-    [claim.transaction.to, "claimWithdrawal", 14n, BigInt(shares), receiver],
-  ]);
-});
