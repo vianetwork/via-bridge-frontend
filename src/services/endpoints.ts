@@ -8,14 +8,7 @@ export const FEE_ESTIMATION_URL =
 
 // Keys are BitcoinNetwork values.
 export const BTC_API = {
-  primary: {
-    testnet4: "https://mempool.space/testnet4/api",
-    mainnet: "https://mempool.space/api",
-    regtest: "https://mempool.space/testnet4/api",
-  },
-  fallback: {
-    testnet4: "https://mempool.space/testnet4/api",
-    mainnet: "https://mempool.space/api",
-    regtest: "https://blockstream.info/testnet/api",
-  },
+  testnet4: ["https://mempool.space/testnet4/api"],
+  mainnet: ["https://mempool.space/api"],
+  regtest: [],
 } as const;

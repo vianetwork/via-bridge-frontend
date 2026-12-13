@@ -44,12 +44,13 @@ export function AmountSlider({
   ); // only recalculate when value or safeMax changes
 
   return (
-    <div className={cn("border border-slate-200 rounded-md bg-slate-50 p-5", className)}>
+    <div className={cn("border border-slate-200 rounded-md bg-slate-50 p-3 sm:p-5", className)}>
       <div className="space-y-4">
         {/*Header: percentage and amount */}
-        <div className="flex items-center justify-between text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-1 text-xs sm:text-sm">
           <span className="text-slate-600">
-            Using {percentage.toFixed(1)}% of available balance
+            Using {percentage.toFixed(1)}%
+            <span className="hidden sm:inline"> of available balance</span>
           </span>
           <span className="font-medium text-slate-900 tabular-nums">
             {value.toFixed(decimals)} / {max.toFixed(decimals)} {unit}
@@ -58,7 +59,7 @@ export function AmountSlider({
       </div>
 
       {/*Slider track with markers*/}
-      <div className="relative py-3">
+      <div className="relative pt-2 sm:py-3">
         {/*Tick marks*/}
         <div className="absolute left-2.5 right-2.5 top-1 flex justify-between">
           {[0, 25, 50, 75, 100].map((tick) => (
@@ -67,7 +68,7 @@ export function AmountSlider({
         </div>
 
         {/*Slider container*/}
-        <div className="relative px-2.5 mt-5 mb-1">
+        <div className="relative px-2.5 mt-3 sm:mt-5 sm:mb-1">
           <div className="relative h-5 flex items-center">
             {/*Background track*/}
             <div className="absolute left-0 right-0 h-1.5 rounded-full bg-slate-200">
@@ -80,6 +81,7 @@ export function AmountSlider({
               {/*Range input*/}
               <input
                 type="range"
+                aria-label={`Amount in ${unit}`}
                 min="0"
                 max={max}
                 step={Math.pow(10, -decimals)}

@@ -9,7 +9,7 @@ import { refreshAfterTransfer } from "@/utils/queries";
 
 export interface TransferRun {
   signal: AbortSignal;
-  report: (step: TransferStep) => void;
+  report: (step: TransferStep, note?: string) => void;
 }
 
 /**
@@ -20,7 +20,9 @@ export interface TransferRun {
 export function useTransfer<Variables, Result>(
   run: (variables: Variables, transfer: TransferRun) => Promise<Result>,
 ) {
-  const [step, setStep] = useState<TransferStep>("Preparing");
+  const [{ step, note }, setProgress] = useState<{ step: TransferStep; note?: string }>({
+    step: "Preparing",
+  });
   const controller = useRef<AbortController | undefined>(undefined);
   const queryClient = useQueryClient();
   // Second click before first render of pending state must not start second transfer.
@@ -30,11 +32,10 @@ export function useTransfer<Variables, Result>(
   const mutation = useMutation({
     mutationFn: (variables: Variables) => {
       const { signal } = (controller.current = new AbortController());
-      setStep("Preparing");
       prompted.current = false;
-      const report = (next: TransferStep) => {
+      const report: TransferRun["report"] = (next, note) => {
         if (next !== "Preparing") prompted.current = true;
-        setStep(next);
+        setProgress({ step: next, note });
       };
       // After Cancel, error of read that was running is not shown: outcome is Cancel.
       return run(variables, { signal, report }).catch((error: unknown) => {
@@ -57,12 +58,14 @@ export function useTransfer<Variables, Result>(
   return {
     submit: (variables: Variables) => {
       if (running.current || blocked) return;
+      setProgress({ step: "Preparing" });
       running.current = true;
       mutation.mutate(variables);
     },
     isPending: mutation.isPending,
     blocked,
     step,
+    note,
     canCancel: mutation.isPending && step === "Preparing",
     cancel: () => {
       if (!prompted.current) controller.current?.abort();

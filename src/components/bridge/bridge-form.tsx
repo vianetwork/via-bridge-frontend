@@ -1,13 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { formatUnits } from "viem";
-import { useConfig, useConnection } from "wagmi";
+import { useConfig } from "wagmi";
 import { useSwitchNetwork } from "@/hooks/use-switch-network";
 import ApprovalModal from "@/components/approval-modal";
 import type { Direction, TransferReview, TransferSummary } from "@/services/bridge/types";
-import { useRecipientWallet } from "@/hooks/use-recipient-wallet";
-import { useConnectDialog } from "@/components/wallets/connect-dialog";
+import { useConnectedEvm, useRecipientWallet } from "@/hooks/use-recipient-wallet";
+import { connectXverse, useConnectDialog } from "@/components/wallets/connect-dialog";
 import { useBtcBalance } from "@/hooks/use-btc-balance";
 import { useBitcoinWallet } from "@/hooks/use-bitcoin-wallet";
 import { useFeeEstimate, type FeeQuote } from "@/hooks/use-fee-estimate";
@@ -19,7 +19,7 @@ import { VIA_RPC_URL } from "@/lib/wagmi/config";
 import { createSendAttempt, type ReviewedWallet } from "@/lib/wallet/send-attempt";
 import type { BitcoinAccount } from "@/services/bitcoin/xverse";
 import { executeBitcoinDeposit } from "@/services/bridge/deposit";
-import { GetCurrentRoute } from "@/services/bridge/routes";
+import { routeFor } from "@/services/bridge/routes";
 import type { BridgeRoute } from "@/services/bridge/types";
 import { trackSentTransfer, unconfirmedLink } from "@/services/bridge/sent-transfer";
 import { currentFee } from "@/services/api/fee-estimation";
@@ -79,10 +79,14 @@ const summaryOf = (
   unit: string,
   sats: bigint | undefined,
   fee: FeeQuote,
+  fromBitcoin: boolean,
 ): TransferSummary => ({
   amount: `${draft || "0"} ${unit}`,
   fee: feeText(fee),
   feeKind: "viaVerifier",
+  note: fromBitcoin
+    ? `Check the extra Bitcoin miner fee in Xverse. Max reserves ${FEE_RESERVE_SATS.toLocaleString("en-US")} sats. If the fee is higher, enter a smaller amount.`
+    : undefined,
   receive:
     sats !== undefined && fee.status === "ready"
       ? `${btc(sats > fee.sats ? sats - fee.sats : 0n)} ${unit}`
@@ -96,12 +100,12 @@ export function BridgeForm({ initialMode = "deposit", className }: BridgeFormPro
   const [manualRecipient, setManualRecipient] = useState<string | null>(null);
   const openConnect = useConnectDialog((state) => state.setOpen);
   const config = useConfig();
-  const evm = useConnection();
+  const evm = useConnectedEvm();
   const { mutate: switchChain } = useSwitchNetwork();
   const bitcoin = useBitcoinWallet();
 
-  const route = useMemo(() => GetCurrentRoute(mode), [mode]);
-  const unit = route.token.symbol;
+  const route = routeFor("bitcoin", mode);
+  const unit = "BTC";
   const fromBitcoin = route.fromNetwork.type === "bitcoin";
   const recipientWallet = useRecipientWallet(route.toNetwork.type === "evm" ? "via" : "bitcoin");
   const recipient = manualRecipient ?? recipientWallet.address ?? "";
@@ -111,7 +115,7 @@ export function BridgeForm({ initialMode = "deposit", className }: BridgeFormPro
   const fee = useFeeEstimate(mode, sats);
   const balance = useBtcBalance(
     route.fromNetwork.type,
-    fromBitcoin ? bitcoin.account?.address : evm.address,
+    fromBitcoin ? bitcoin.address : evm?.address,
   );
   const maxSats =
     balance.sats === undefined ? 0n : balance.sats - (fromBitcoin ? FEE_RESERVE_SATS : 0n);
@@ -125,8 +129,8 @@ export function BridgeForm({ initialMode = "deposit", className }: BridgeFormPro
       }
     : {
         walletType: "evm" as const,
-        isConnected: evm.address !== undefined,
-        isCorrectNetwork: evm.chainId === ViaTestnet.id,
+        isConnected: !!evm,
+        isCorrectNetwork: evm?.chainId === ViaTestnet.id,
       };
 
   const transfer = useTransfer(
@@ -140,7 +144,7 @@ export function BridgeForm({ initialMode = "deposit", className }: BridgeFormPro
         fee.retry();
         throw new Error(`The fee is now ${now.toLocaleString()} sats. Review and submit again.`);
       }
-      const common = { amount: btc(sats), symbol: route.token.symbol };
+      const common = { amount: btc(sats), symbol: unit };
       const sendDeposit = (account: BitcoinAccount) =>
         trackSentTransfer(
           route.fromNetwork,
@@ -197,7 +201,7 @@ export function BridgeForm({ initialMode = "deposit", className }: BridgeFormPro
         : evmWallet && sendWithdrawal(evmWallet);
       if (!sent) throw new Error(deposit ? "Connect Xverse first" : "Connect a wallet first");
       const { txHash, savedOnDevice } = await sent;
-      return { route, amount: draft, symbol: route.token.symbol, hash: txHash, savedOnDevice };
+      return { route, amount: draft, symbol: unit, hash: txHash, savedOnDevice };
     },
   );
 
@@ -229,7 +233,7 @@ export function BridgeForm({ initialMode = "deposit", className }: BridgeFormPro
     fee.status === "ready" &&
     !transfer.isPending &&
     !transfer.blocked;
-  const summary = summaryOf(draft, unit, sats, fee);
+  const summary = summaryOf(draft, unit, sats, fee, fromBitcoin);
 
   const changeMode = (next: Direction) => {
     if (transfer.isPending) return;
@@ -242,16 +246,11 @@ export function BridgeForm({ initialMode = "deposit", className }: BridgeFormPro
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
     if (!canSubmit || fee.status !== "ready") return;
-    const evmWallet =
-      evm.address && evm.connector
-        ? { address: evm.address, connectorUid: evm.connector.uid }
-        : undefined;
+    const evmWallet = evm ? { address: evm.address, connectorUid: evm.connector.uid } : undefined;
     const review = {
       ...summary,
       fromNetwork: route.fromNetwork,
       toNetwork: route.toNetwork,
-      fromToken: route.token,
-      toToken: route.token,
       recipient,
     };
     transfer.submit({
@@ -278,15 +277,11 @@ export function BridgeForm({ initialMode = "deposit", className }: BridgeFormPro
   const hasBalance = balance.sats !== undefined && balance.sats > 0n;
 
   return (
-    <div className={cn("w-full flex justify-center py-8 px-4", className)}>
+    <div className={cn("w-full flex justify-center py-2 sm:py-8 sm:px-4", className)}>
       <div className="w-full max-w-4xl">
         <BridgeModeTabs mode={mode} onModeChange={changeMode} />
-        <div className="bg-white border border-slate-200 rounded-2xl shadow-xs">
-          <div className="text-center mb-4 pt-8 px-8">
-            <h1 className="text-2xl font-bold text-slate-900 mb-2">Via Network Bridge</h1>
-            <p className="text-sm text-slate-600">Bridge assets securely</p>
-          </div>
-          <form onSubmit={handleSubmit} className="px-8 pb-8">
+        <div className="bg-white border border-slate-200 rounded-2xl shadow-xs pt-4 sm:pt-8">
+          <form onSubmit={handleSubmit} className="px-4 pb-4 sm:px-8 sm:pb-8">
             <NetworkLaneSelector
               route={route}
               onSwap={() => changeMode(mode === "deposit" ? "withdraw" : "deposit")}
@@ -294,7 +289,9 @@ export function BridgeForm({ initialMode = "deposit", className }: BridgeFormPro
             <SourceWalletBanner
               {...source}
               targetNetworkLabel={route.fromNetwork.displayName}
-              onConnect={fromBitcoin ? () => bitcoin.connect.mutate() : () => openConnect(true)}
+              onConnect={() =>
+                fromBitcoin ? connectXverse(bitcoin.connect.mutate) : openConnect(true)
+              }
               onSwitchNetwork={
                 fromBitcoin
                   ? () => bitcoin.switchNetwork.mutate()
@@ -302,13 +299,12 @@ export function BridgeForm({ initialMode = "deposit", className }: BridgeFormPro
               }
             />
             {hasBalance && (
-              <div className="space-y-2 mb-8">
+              <div className="space-y-2 mb-3 sm:mb-8">
                 <TransferAmountInput
                   value={draft}
                   onChange={setDraft}
                   onMax={() => setDraft(btc(maxSats > 0n ? maxSats : 0n))}
                   unit={unit}
-                  placeHolder="0.0"
                 />
                 {parsed.status === "invalid" && (
                   <p role="alert" className="text-sm text-red-600">
@@ -317,7 +313,7 @@ export function BridgeForm({ initialMode = "deposit", className }: BridgeFormPro
                 )}
               </div>
             )}
-            <div className="mb-6">
+            <div className="mb-3 sm:mb-6">
               <AvailableBalanceDisplay
                 balance={balance.sats === undefined ? null : btc(balance.sats)}
                 unit={unit}
@@ -325,7 +321,7 @@ export function BridgeForm({ initialMode = "deposit", className }: BridgeFormPro
               />
             </div>
             {hasBalance && (
-              <div className="mb-6">
+              <div className="mb-3 sm:mb-6">
                 <AmountSlider
                   value={sats === undefined ? 0 : Number(btc(sats))}
                   max={Number(btc(maxSats > 0n ? maxSats : 0n))}
@@ -334,7 +330,7 @@ export function BridgeForm({ initialMode = "deposit", className }: BridgeFormPro
                 />
               </div>
             )}
-            <div className="mb-8">
+            <div className="mb-4 sm:mb-8">
               <TransactionSummaryCard summary={summary} />
               {fee.status === "error" && (
                 <button
@@ -384,6 +380,7 @@ export function BridgeForm({ initialMode = "deposit", className }: BridgeFormPro
             <ApprovalModal
               open={transfer.isPending}
               step={transfer.step}
+              note={transfer.note}
               onCancel={transfer.canCancel ? transfer.cancel : undefined}
               review={shown.review}
             />

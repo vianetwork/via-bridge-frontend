@@ -6,7 +6,10 @@
   "compatibility_date": "2026-12-05",
   // Runs before every `wrangler deploy` and `wrangler dev`: only fresh strict testnet4 build is ever published.
   "build": { "command": "npm run build:deploy" },
+  "main": "./scripts/csp-report.mjs",
+  "observability": { "logs": { "enabled": true, "invocation_logs": false } },
   "assets": {
+    "run_worker_first": ["/csp-report"],
     "directory": "./out",
     "not_found_handling": "404-page",
     "html_handling": "auto-trailing-slash",

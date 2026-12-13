@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import worker from "./csp-report.mjs";
 import { externalOrigins, headersFile, inlineScriptHashes } from "./csp.mjs";
 
 const sha = (text) => `'sha256-${createHash("sha256").update(text).digest("base64")}'`;
@@ -80,26 +81,74 @@ describe("headersFile", () => {
 });
 
 describe("externalOrigins", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
   it("lists the chain RPC, backend and Bitcoin API origins the app calls", async () => {
-    process.env.NEXT_PUBLIC_NETWORK = "testnet4";
-    process.env.NEXT_PUBLIC_API_URL = "https://api.bridge.example.org/v1";
+    vi.stubEnv("NEXT_PUBLIC_NETWORK", "testnet4");
+    vi.stubEnv("NEXT_PUBLIC_API_URL", "https://api.bridge.example.org/v1");
+    vi.stubEnv("NEXT_PUBLIC_FEE_ESTIMATION_URL", "https://fees.example.org");
     const { connect } = await externalOrigins();
     expect(connect).not.toContain("http://0.0.0.0:3050");
     expect(connect).toEqual(
       expect.arrayContaining([
         "https://rpc.testnet.vianetwork.xyz",
         "https://api.bridge.example.org",
+        "https://fees.example.org",
         "https://mempool.space",
         "wss://relay.walletconnect.org",
       ]),
     );
   });
 
-  it("adds the local Via RPC on regtest, next to the chains wagmi always uses", async () => {
-    process.env.NEXT_PUBLIC_NETWORK = "regtest";
+  it("limits regtest chain origins to local services", async () => {
+    vi.stubEnv("NEXT_PUBLIC_NETWORK", "regtest");
+    vi.stubEnv("NEXT_PUBLIC_API_URL", "http://localhost:3001");
+    vi.stubEnv("NEXT_PUBLIC_FEE_ESTIMATION_URL", "http://localhost:3002/fee");
     const { connect } = await externalOrigins();
-    expect(connect).toEqual(
-      expect.arrayContaining(["http://0.0.0.0:3050", "https://rpc.testnet.vianetwork.xyz"]),
-    );
+    expect(connect).toContain("http://localhost:3001");
+    expect(connect).toContain("http://localhost:3002");
+    expect(connect).not.toContain("https://api.bridge.example.org");
+    expect(connect).not.toContain("https://fees.example.org");
+    expect(connect).toContain("http://0.0.0.0:3050");
+    expect(connect).not.toContain("https://rpc.testnet.vianetwork.xyz");
+    expect(connect).not.toContain("https://mempool.space");
+    expect(connect).not.toContain("https://sepolia.gateway.tenderly.co");
   });
+});
+
+it("bounds lengthless CSP batches and logs only sanitized reports for this origin", async () => {
+  const post = (...chunks) =>
+    worker.fetch(
+      new Request("https://bridge.test/csp-report", {
+        method: "POST",
+        headers: { "content-type": "application/reports+json" },
+        duplex: "half",
+        body: ReadableStream.from(chunks.map((part) => new TextEncoder().encode(part))),
+      }),
+    );
+  const report = (effectiveDirective, documentURL = "https://bridge.test/?private") => ({
+    type: "csp-violation",
+    body: { effectiveDirective, documentURL, blockedURL: null, sample: "private" },
+  });
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  try {
+    expect((await post("é".repeat(16000), "é".repeat(500))).status).toBe(413);
+    const batch = [
+      report("media-src"),
+      report("manifest-src"),
+      report("img-src", "https://other.test/"),
+    ];
+    expect((await post(JSON.stringify(batch))).status).toBe(204);
+    expect(log).toHaveBeenCalledExactlyOnceWith({
+      reports: [
+        { directive: "media-src", blockedOrigin: null, documentPath: "/" },
+        { directive: "manifest-src", blockedOrigin: null, documentPath: "/" },
+      ],
+    });
+  } finally {
+    log.mockRestore();
+  }
 });

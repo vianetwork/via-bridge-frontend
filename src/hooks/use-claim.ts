@@ -16,7 +16,7 @@ import { getContractEvents } from "wagmi/actions";
 import { EthereumSepolia } from "@/lib/networks";
 import { createSendAttempt, type ReviewedWallet } from "@/lib/wallet/send-attempt";
 import { VAULT_ABI } from "@/services/ethereum/abis";
-import { KNOWN_VAULTS } from "@/services/ethereum/config";
+import { KNOWN_VAULTS, USDC_DECIMALS } from "@/services/ethereum/config";
 import {
   claimStatus,
   hasClaimEvent,
@@ -28,7 +28,7 @@ import { executeEthereumClaim } from "@/services/ethereum/execute";
 import { API_BASE_URL } from "@/services/endpoints";
 import { trackSentTransfer } from "@/services/bridge/sent-transfer";
 import { NETWORK } from "@/services/config";
-import { TOKENS } from "@/services/bridge/tokens";
+import { UNCONFIGURED } from "@/services/bridge/routes";
 import {
   readAll,
   savedRowsOf,
@@ -108,7 +108,7 @@ interface ReadinessRow {
   error?: string | null;
 }
 
-/** Asks backend which withdrawals vault will pay. Row with error, or no row at all, gives no answer for that withdrawal. */
+/** Asks the backend which Withdrawals are ready for a Claim. Row with error, or no row at all, gives no answer for that withdrawal. */
 async function fetchReadiness(
   withdrawals: ClaimableWithdrawal[],
   signal: AbortSignal,
@@ -151,7 +151,7 @@ async function fetchReadiness(
  * USDC withdrawals of history list with status of each.
  * Claimed comes from vault, readiness from backend, and failed read of either shows as unknown, never as older answer.
  */
-export function useClaimStatuses(transactions: Transaction[]) {
+export function useClaimStatuses(transactions: Transaction[], dialogOpen: boolean) {
   const withdrawals = useMemo(() => withdrawalsOf(transactions), [transactions]);
   const ids = withdrawals.map(({ key }) => withdrawalKeyId(key));
 
@@ -181,13 +181,15 @@ export function useClaimStatuses(transactions: Transaction[]) {
   const loaded = useTransactionStore((state) => state.loaded);
   const config = useConfig();
   const provenBySavedClaim = new Set(claimRows.filter((row) => row.claimed).map(claimKeyId));
-  // Withdrawal vault calls claimed, claimed in earlier visit: its claim event is searched once.
-  // Node that refuses block range (default public one does) leaves "Vault reports claimed".
+  // The Vault flag can reach the node before its log. Only a matching event stays fresh.
   const events = useQueries({
     queries: withdrawals.map(({ key, receiver, shares }, index) => {
       const info = vault.data?.[index];
       const search =
-        info?.status === "success" && info.result[0] && !provenBySavedClaim.has(ids[index]);
+        dialogOpen &&
+        info?.status === "success" &&
+        info.result[0] &&
+        !provenBySavedClaim.has(ids[index]);
       return {
         queryKey: ["claim-event", ids[index]],
         queryFn: search
@@ -202,7 +204,8 @@ export function useClaimStatuses(transactions: Transaction[]) {
                 strict: true,
               }).then((logs) => hasClaimEvent(logs, { key, receiver, shares }))
           : skipToken,
-        staleTime: Number.POSITIVE_INFINITY,
+        staleTime: (query: { state: { data?: boolean } }) =>
+          query.state.data ? Number.POSITIVE_INFINITY : REFRESH_MS,
         retry: false,
         refetchOnWindowFocus: false,
       };
@@ -268,13 +271,14 @@ export function useClaim(withdrawal: ClaimableWithdrawal) {
   const mutation = useMutation({
     mutationKey,
     mutationFn: async (reviewed: ReviewedWallet) => {
+      if (!NETWORK.ethereum) throw new Error(UNCONFIGURED);
       const { key, shares, receiver, symbol } = withdrawal;
       const rows = savedRowsOf(CLAIM_CHAIN, (hash) => ({
         type: "claim",
         chainId: CLAIM_CHAIN,
         hash,
         from: reviewed.address,
-        amount: formatUnits(shares, TOKENS[symbol]?.decimals ?? 6),
+        amount: formatUnits(shares, USDC_DECIMALS),
         symbol,
         claim: {
           vault: key.vault,

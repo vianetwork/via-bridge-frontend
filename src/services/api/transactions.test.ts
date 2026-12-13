@@ -89,15 +89,19 @@ describe("a USDC withdrawal in the history", () => {
   });
 
   it("stays listed, without relay, when its relay row is malformed", () => {
-    const malformed = [
-      { ...relay, l1_vault: 5 },
-      { ...relay, transaction_hash: null },
-    ] as unknown as (typeof relay)[];
     const rows = mapEthApiTransactionsToAppFormat({
       deposits: [],
-      withdrawals: malformed.map((l1_execution) => ({ l2_withdrawal: withdrawal, l1_execution })),
+      withdrawals: [
+        { l2_withdrawal: withdrawal },
+        { l2_withdrawal: withdrawal, l1_execution: { ...relay, l1_vault: 5 } },
+        { l2_withdrawal: withdrawal, l1_execution: { ...relay, transaction_hash: null } },
+      ],
     });
-    expect(rows.transactions.map((row) => row.status)).toEqual(["ExecutedOnL2", "ExecutedOnL2"]);
+    expect(rows.transactions).toHaveLength(3);
+    for (const row of rows.transactions) {
+      expect(row.status).toBe("ExecutedOnL2");
+      expect(row.l1ExplorerUrl).toBeUndefined();
+    }
   });
 
   it("is listed, with one hash, whatever letter case the backend sends its addresses in", () => {

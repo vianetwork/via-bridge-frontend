@@ -20,7 +20,7 @@ export function RecipientAddressSection({
 }: RecipientAddressSectionProps) {
   const { toNetwork } = route;
   return (
-    <div className={cn("mb-8", className)}>
+    <div className={cn("mb-4 sm:mb-8", className)}>
       <AddressFieldWithWallet
         mode={toNetwork.type === "evm" ? "via" : "bitcoin"}
         label={`Recipient ${toNetwork.displayName} Address`}

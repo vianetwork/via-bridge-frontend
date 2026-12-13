@@ -289,10 +289,7 @@ export async function executeEthereumWithdrawal(
   );
 }
 
-/**
- * Claim on Ethereum vault. It counts only when receipt holds vault's claim event for this Withdrawal:
- * transaction that succeeded without it paid nothing out.
- */
+/** The Vault must emit this Withdrawal’s Claim event. Receipt success alone is insufficient. */
 export async function executeEthereumClaim(
   context: SendContext,
   {
@@ -308,7 +305,7 @@ export async function executeEthereumClaim(
   },
 ): Promise<TransactionReceipt> {
   await assertContracts(context, [key.vault]);
-  // Replacement with other calldata whose receipt holds vault's event paid out too.
+  // A replacement can emit the same Claim event even if its calldata differs.
   const receipt = await send(
     context,
     {
@@ -324,7 +321,7 @@ export async function executeEthereumClaim(
   return receipt;
 }
 
-/** Mined Claim without vault's event paid nothing and cannot pay later: it is known failure, on live path and after reload alike. */
+/** A mined transaction without the Vault’s event cannot prove this Claim, even after reload. */
 export function assertClaimed(
   receipt: TransactionReceipt,
   expected: Parameters<typeof hasClaimEvent>[1],

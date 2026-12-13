@@ -37,11 +37,11 @@ The Ethereum transaction a person sends to collect a USDC **Withdrawal** from it
 _Avoid_: Finalize, execute, redeem
 
 **Claimable**:
-A USDC **Withdrawal** whose **Vault** will pay out when a **Claim** is sent.
+A USDC **Withdrawal** the bridge reports ready for a **Claim** and the **Vault** still reports unclaimed.
 _Avoid_: Ready, finalizable
 
 **Claimed**:
-A USDC **Withdrawal** whose **Vault** has paid out, as shown by the vault itself.
+A USDC **Withdrawal** with a matching **Claim** event from its **Vault**. The amount transferred can round down to zero.
 _Avoid_: Finalized, completed, done
 
 **Relayed**:

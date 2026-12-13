@@ -8,18 +8,7 @@ import { NETWORK } from "@/services/config";
 import { bitcoinTxid, evmHash, transactionExplorerUrl } from "@/lib/networks";
 import { computeWithdrawalPayloadHash } from "@/utils/payload-hash";
 
-type TransactionStatus =
-  | "Pending"
-  | "InProgress"
-  | "ExecutedOnL2"
-  | "CommittedToL1"
-  | "ProvedOnL1"
-  | "ExecutedOnL1"
-  | "Relayed"
-  | "Processed"
-  | "Failed"
-  // Status string this build does not know: no terminal meaning.
-  | "Unknown";
+type TransactionStatus = (typeof KNOWN_STATUSES)[number] | "Unknown";
 
 /** Row of history list, reported by backend or saved here. */
 export interface Transaction {
@@ -55,7 +44,7 @@ type HistoryRows = z.infer<typeof envelope>["data"];
 
 async function fetchHistoryRows(
   path: string,
-  params: Record<string, string>,
+  params: Record<string, string | undefined>,
   signal?: AbortSignal,
 ): Promise<HistoryRows> {
   const response = await axios.get<unknown>(`${API_BASE_URL}${path}`, { params, signal });
@@ -123,10 +112,10 @@ const bitcoinWithdrawal = z.object({
   bridge_withdrawal: optionalLink(z.object({ tx_id: bitcoinTxid })),
 });
 
-/** Bitcoin deposits and withdrawals of one pair of accounts. Rejects when backend cannot answer. */
+/** Bitcoin deposits and withdrawals of either connected account, or both. Rejects when backend cannot answer. */
 export const fetchUserTransactions = (
-  bitcoinAddress: string,
-  viaAddress: string,
+  bitcoinAddress: string | undefined,
+  viaAddress: string | undefined,
   signal?: AbortSignal,
 ) =>
   fetchHistoryRows(
@@ -145,6 +134,7 @@ export function mapApiTransactionsToAppFormat(data: HistoryRows): ReportedHistor
   const mappedDeposits = deposits.rows.map((deposit): Transaction => ({
     id: `deposit-${deposit.l1_tx_id}`,
     type: "deposit",
+    symbol: "BTC",
     amount: formatUnits(deposit.value, L1_BTC_DECIMALS),
     status: deposit.status,
     timestamp: deposit.created_at * 1000,
@@ -156,6 +146,7 @@ export function mapApiTransactionsToAppFormat(data: HistoryRows): ReportedHistor
   const mappedWithdrawals = withdrawals.rows.map((withdrawal): Transaction => ({
     id: `withdrawal-${withdrawal.l2_tx_hash}`,
     type: "withdraw",
+    symbol: "BTC",
     amount: formatUnits(withdrawal.amount, L2_BTC_DECIMALS),
     status: withdrawal.status,
     timestamp: withdrawal.created_at * 1000,
@@ -242,7 +233,10 @@ const ethDeposit = z.object({
   l1_deposit: depositRow,
   l2_execution: executionRow.nullish().catch(undefined),
 });
-const ethWithdrawal = z.object({ l2_withdrawal: withdrawalRow, l1_execution: z.unknown() });
+const ethWithdrawal = z.object({
+  l2_withdrawal: withdrawalRow,
+  l1_execution: z.unknown().optional(),
+});
 
 export function mapEthApiTransactionsToAppFormat(data: HistoryRows): ReportedHistory {
   const deposits = rowsOf(data.deposits, ethDeposit, "USDC deposit");

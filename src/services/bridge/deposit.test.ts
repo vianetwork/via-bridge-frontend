@@ -7,11 +7,8 @@ import { executeBitcoinDeposit } from "./deposit";
 
 const { broadcast, getUTXOs } = vi.hoisted(() => ({ broadcast: vi.fn(), getUTXOs: vi.fn() }));
 vi.mock("@/services/config", () => ({
-  BRIDGE_CONFIG: {
-    defaultNetwork: "testnet4",
-    maxFeeRate: 5,
-    addresses: { testnet4: "tb1qbridge" },
-  },
+  BRIDGE_CONFIG: { defaultNetwork: "testnet4" },
+  NETWORK: { bitcoin: { bridgeAddress: "tb1qbridge" } },
 }));
 vi.mock("@/services/bitcoin/utxo", () => ({ getUTXOs }));
 vi.mock("@/services/bitcoin/esplora", () => ({
@@ -64,13 +61,14 @@ class FakeXverse {
 
 let xverse: FakeXverse;
 const onSent = vi.fn();
+const report = vi.fn();
 const deposit = (signal = new AbortController().signal) =>
   executeBitcoinDeposit({
     account: ACCOUNT,
     recipient: `0x${"11".repeat(20)}`,
     sats: 10_000n,
     signal,
-    report: () => undefined,
+    report,
     onSent,
   });
 
@@ -80,12 +78,17 @@ beforeEach(() => {
   broadcast.mockReset();
   getUTXOs.mockReset().mockResolvedValue([]);
   onSent.mockReset();
+  report.mockReset();
 });
 afterEach(() => vi.restoreAllMocks());
 
 describe("executeBitcoinDeposit", () => {
   it("broadcasts what was signed when the wallet stayed the same", async () => {
     await expect(deposit()).resolves.toEqual({ txHash: TXID });
+    expect(report).toHaveBeenCalledWith(
+      "SigningTransfer",
+      expect.stringContaining("Bitcoin miner fee: 1 sat"),
+    );
     expect(onSent).toHaveBeenCalledWith(TXID);
     expect(broadcast).toHaveBeenCalledOnce();
     expect(xverse.listeners.size).toBe(0);

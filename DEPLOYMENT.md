@@ -35,7 +35,16 @@ Before `npm run deploy`, run `npx wrangler login` as a member of the Cloudflare 
 The home page shares its policy with unknown paths: Workers applies the `/` rule before `/*`, so `/` cannot replace it.
 Without `NEXT_PUBLIC_ENABLE_FAUCET=true` the script removes the exported faucet page, so `/faucet` answers 404.
 The allowed origins come from `src/lib/networks.ts` and `src/services/endpoints.ts`. Change a URL there, never in the script.
-The policy only reports. After `npm run preview`, check the browser console for violations.
+
+## Preview checks
+
+After `npm ci --ignore-scripts` and `npx playwright install chromium`, run `npm run e2e` to build and serve the smoke export locally. Its wallets, network replies and Google font response are fixtures. On regtest, the bridge forms stay disabled until their local services and deployments are verified. The regtest Via node shares the Via testnet chain ID, so a wallet’s chain ID cannot establish isolation.
+
+For a real testnet4 preview, record the revision and setting names only. Run `npm run preview`. Visit the home page, both bridges and the enabled faucet. Record console errors and report-only violations per page, or “none”. Check the backend history, Via RPC and Bitcoin fee quote. Confirm that Workers Logs receives sanitized reports at `/csp-report`.
+
+Record pass or fail per action and the transaction hash when available. Check browser-wallet connection, Via add and switch, WalletConnect QR, reload and phone disconnect, native and nested SegWit Xverse Deposits and revocation, USDC approval and Deposit, Withdrawal and Claim, and the faucet captcha.
+
+Verify Bitcoin history with each wallet alone in a cleared browser. This needs a backend accepting either account key alone. On a new pull request verify Cloudflare is the sole host and no Vercel check or comment appears.
 
 ## Troubleshooting
 

@@ -37,6 +37,9 @@ jobs:
       - run: npm run check:dupes
       - run: npm run knip
       - run: npm run build:smoke
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test
+        timeout-minutes: 5
 
   # Adapted from astral-sh/attest-action.
   # Differs: no `actions: read`, timeout and PYTHONSAFEPATH added, unparseable input fails job, no GitHub API audits:

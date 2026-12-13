@@ -26,6 +26,7 @@ npm run build:smoke
 ```
 
 `npm run build:smoke` builds with fixture values into `out-smoke/`, which nothing publishes.
+CI then installs Chromium and runs `npx playwright test` against that export. Locally, `npm run e2e` runs the smoke build and the same browser tests.
 `npm run build` is the strict build into `out/`: it fails on a missing or placeholder `NEXT_PUBLIC_*` value (`src/lib/env.ts`).
 `npm run preview` and `npm run deploy` run `npm run build:deploy` first (`wrangler.jsonc`): the strict build, testnet4 only, then `npm run check:hosts`.
 With `NEXT_PUBLIC_NETWORK=regtest`, `npm run dev` and `npm run build` accept a localhost or loopback `NEXT_PUBLIC_API_URL`.
@@ -33,7 +34,7 @@ A regtest build accepts any http or https API URL, placeholder hosts included: i
 
 ## Static export
 
-Everything runs in the browser. A server feature breaks the export: route handlers, middleware, server actions, `cookies()`, `headers()`.
+The app runs in the browser. Route handlers, middleware, server actions, `cookies()` and `headers()` break the Next.js export. A separate Worker handles only `/csp-report`.
 
 - Response headers and the CSP come from `scripts/postbuild.mjs`, which writes `_headers` after each build. The policy lives in `scripts/csp.mjs`.
 - Chain RPC hosts, the regtest Via node included, are defined in `src/lib/networks.ts`, backend and Bitcoin API hosts in `src/services/endpoints.ts`. The CSP reads both files: change a URL there.

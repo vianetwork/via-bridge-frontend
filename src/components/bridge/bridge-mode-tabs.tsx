@@ -65,7 +65,7 @@ export function BridgeModeTabs({
   }
 
   return (
-    <div className={cn("mb-6 flex justify-center", className)}>
+    <div className={cn("mb-3 sm:mb-6 flex justify-center", className)}>
       <div className="inline-flex w-full max-w-md gap-1 rounded-2xl bg-slate-100 p-1.5">
         <button type="button" onClick={handleDepositClick} className={depositTabClass}>
           Deposit

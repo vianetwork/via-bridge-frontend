@@ -87,8 +87,9 @@ const claimRow = (change: object = {}) =>
 let root: Root | undefined;
 let claims: ReturnType<typeof useClaimStatuses>;
 let listed = [withdrawal];
+let dialogOpen = true;
 function Probe({ onRender }: { onRender: (current: ReturnType<typeof useClaimStatuses>) => void }) {
-  onRender(useClaimStatuses(listed));
+  onRender(useClaimStatuses(listed, dialogOpen));
   return null;
 }
 const status = () => claims.statusOf(claims.withdrawals[0]);
@@ -112,6 +113,7 @@ async function mount(store: Partial<ReturnType<typeof useTransactionStore.getSta
 
 beforeEach(() => {
   listed = [withdrawal];
+  dialogOpen = true;
   vaultSays.claimed = false;
   vaultSays.unreadable = false;
   searchEvents.mockReset();
@@ -120,6 +122,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
+  vi.useRealTimers();
   act(() => root?.unmount());
   document.body.replaceChildren();
 });
@@ -172,11 +175,28 @@ describe("Claim status of a ready withdrawal", () => {
     );
   });
 
-  it("stays claimed by its found event when a later vault read fails", async () => {
+  it("retries a missing log on a later opening and retains proof if the Vault read fails", async () => {
     vaultSays.claimed = true;
-    searchEvents.mockResolvedValue(claimStandard.logs);
+    searchEvents.mockResolvedValueOnce([]).mockResolvedValue(claimStandard.logs);
+    dialogOpen = false;
     await mount({});
-    await shows(() => expect(claims.isClaimProven(claims.withdrawals[0])).toBe(true));
+    await shows(() => expect(status()).toBe("claimed"));
+    expect(searchEvents).not.toHaveBeenCalled();
+    expect(claims.isClaimProven(claims.withdrawals[0])).toBe(false);
+    for (const [seconds, calls, proven] of [
+      [0, 1, false],
+      [1, 1, false],
+      [121, 2, true],
+      [242, 2, true],
+    ] as const) {
+      vi.setSystemTime(1_700_000_000_000 + seconds * 1000);
+      dialogOpen = true;
+      await render();
+      await shows(() => expect(claims.isClaimProven(claims.withdrawals[0])).toBe(proven));
+      expect(searchEvents).toHaveBeenCalledTimes(calls);
+      dialogOpen = false;
+      await render();
+    }
     vaultSays.unreadable = true;
     await render();
     await shows(() => expect(status()).toBe("claimed"));

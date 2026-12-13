@@ -1,36 +1,33 @@
 import axios, { isAxiosError } from "axios";
 import { TransferFailedError } from "@/services/bridge/sent-transfer";
+import { checkDepositFee } from "@/services/networks/bitcoin";
 import { BTC_API } from "@/services/endpoints";
 import type { BitcoinNetwork } from "./types";
 
 const TIMEOUT_MS = 30_000;
 
-/** Endpoints for network, without repeats: testnet4 lists same host twice. */
-const endpoints = (network: BitcoinNetwork) => [
-  ...new Set([BTC_API.primary[network], BTC_API.fallback[network]]),
-];
+export function endpoints(network: BitcoinNetwork) {
+  const urls = BTC_API[network];
+  if (!urls.length) throw new Error("No Bitcoin API is configured for this build.");
+  return urls;
+}
 
 /**
  * Turns recommended rate into rate Deposit pays, in whole sat/vB.
  * Missing or above-limit rate stops Deposit: guessed fee leaves it stuck or overpaid.
  */
-export function depositFeeRate(recommended: unknown, limit: number): bigint {
+export function depositFeeRate(recommended: unknown): bigint {
   if (typeof recommended !== "number" || !Number.isFinite(recommended) || recommended < 0) {
     throw new Error("Could not read the Bitcoin network fee. Try again.");
   }
-  const rate = Math.ceil(Math.max(1, recommended));
-  if (rate > limit) {
-    throw new Error(
-      `Bitcoin network fees are above this bridge's limit of ${limit} sat/vB. Try again later.`,
-    );
-  }
-  return BigInt(rate);
+  const rate = BigInt(Math.ceil(Math.max(1, recommended)));
+  checkDepositFee(rate, 1);
+  return rate;
 }
 
 /** Reads rate for confirmation in about three blocks from first endpoint that answers. */
 export async function fetchDepositFeeRate(
   network: BitcoinNetwork,
-  limit: number,
   signal: AbortSignal,
 ): Promise<bigint> {
   for (const api of endpoints(network)) {
@@ -47,9 +44,9 @@ export async function fetchDepositFeeRate(
     }
     // Answer without usable rate counts as no answer: next endpoint is asked.
     if (typeof recommended === "number" && Number.isFinite(recommended) && recommended >= 0)
-      return depositFeeRate(recommended, limit);
+      return depositFeeRate(recommended);
   }
-  return depositFeeRate(undefined, limit);
+  return depositFeeRate(undefined);
 }
 
 /** Transaction may or may not have reached network. */

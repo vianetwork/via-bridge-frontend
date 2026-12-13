@@ -55,7 +55,11 @@ export function useVaultQuote({
 }) {
   const at = { chainId: EthereumSepolia.id, address: vault, abi: erc4626Abi } as const;
   // Read apart: a failed TVL read must not take share decimals, and so the estimate, with it.
-  const decimals = useReadContract({ ...at, functionName: "decimals", query: { retry: false } });
+  const decimals = useReadContract({
+    ...at,
+    functionName: "decimals",
+    query: { retry: false, staleTime: 300_000 },
+  });
   const tvl = useReadContract({ ...at, functionName: "totalAssets", query: { retry: false } });
   const shareDecimals = decimals.data;
   const receiveDecimals = deposit ? shareDecimals : assetDecimals;
