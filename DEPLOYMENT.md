@@ -8,7 +8,7 @@ Set these in the shell or in `.env.production.local`. They are baked into the bu
 
 ```bash
 NEXT_PUBLIC_NETWORK=testnet4          # or regtest. Via mainnet is refused: it has no deployed chain yet
-NEXT_PUBLIC_API_URL=                  # bridge backend
+NEXT_PUBLIC_API_URL=https://bridge-api.testnet.vianetwork.xyz
 NEXT_PUBLIC_WALLETCONNECT_ID=         # WalletConnect project id
 NEXT_PUBLIC_ENABLE_FAUCET=false
 NEXT_PUBLIC_SEPOLIA_RPC_URL=          # optional, defaults to Tenderly's public gateway, then viem's public Sepolia RPC
