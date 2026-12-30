@@ -38,7 +38,7 @@ cp example.env .env.local
 ```bash
 # Set network: testnet4, or regtest for local development
 NEXT_PUBLIC_NETWORK=testnet4
-NEXT_PUBLIC_API_URL=            # bridge backend
+NEXT_PUBLIC_API_URL=https://bridge-api.testnet.vianetwork.xyz
 NEXT_PUBLIC_WALLETCONNECT_ID=   # WalletConnect project id
 ```
 
